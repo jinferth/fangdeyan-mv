@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>《方的言 (Live)》v4.5 全员 2.5 头身 × 16 套场景穿搭设定表</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #F7F4EC; overflow: hidden; }
+  canvas { display: block; width: 2400px; height: 2800px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="2400" height="2800"></canvas>
+<script src="character_v4.js"></script>
+<script>
+(function () {
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  const C = window.MVCharactersV4;
+
+  // 1. 冷压水彩纸底纹
+  ctx.fillStyle = C.createColdPressPaper(ctx, 2025045);
+  ctx.fillRect(0, 0, 2400, 2800);
+
+  // 2. 顶部主标题
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#2E2926";
+  ctx.font = "700 44px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+  ctx.fillText("《方的言 (Live)》MV · v4.5 2.5 头身精绘水彩角色设定表（全员 4 人 × 4 套 = 16 套穿搭）", 1200, 68);
+  ctx.fillStyle = "#6C6057";
+  ctx.font = "400 22px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+  ctx.fillText("四六分逗号分缕碎发+墨蓝挑染 · 云朵泡芙瓣大爆炸头 · 无帽栗棕微卷披发+珍珠夹 · 2016摘镜 vs 2025细金半框+舞台耳返 · 分指Q手", 1200, 108);
+  ctx.restore();
+
+  function drawPanel(x, y, w, h, title) {
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 253, 247, 0.56)";
+    ctx.strokeStyle = "rgba(148, 128, 112, 0.42)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#413731";
+    ctx.font = "700 26px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(title, x + 30, y + 44);
+    ctx.restore();
+  }
+
+  function wcBackdrop(cx, cy, rx, ry, col) {
+    ctx.save();
+    C.softHalo(ctx, cx, cy, rx, ry, col || "rgba(182, 224, 232, 0.34)");
+    C.softHalo(ctx, cx + 22, cy - 12, rx * 0.78, ry * 0.80, col || "rgba(182, 224, 232, 0.24)");
+    ctx.restore();
+  }
+
+  function label(text, x, y, sub) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#3E342E";
+    ctx.font = "600 20px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+    ctx.fillText(text, x, y);
+    if (sub) {
+      ctx.fillStyle = "#7D6F65";
+      ctx.font = "400 16px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+      ctx.fillText(sub, x, y + 23);
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 第一栏：主角「薛之谦」4 套穿搭 + 3/4 侧颜 & 背影验证（共 7 格）
+  // =========================================================================
+  drawPanel(50, 140, 2300, 485, "一、主角「薛之谦」4 套跨时代场景穿搭 + 3/4 侧颜与背影（2025 戴细金半框+耳返线 / 2016 摘镜少年感）");
+  const xueCards = [
+    { outfit: "stage", facing: "front", pose: "idle", expr: "calm", t: "① 春晚红衣正装", sub: "2025 舞台主造型 · 眼镜+耳返" },
+    { outfit: "rehearsal", facing: "front", pose: "wave", expr: "excited", t: "② 藏蓝西装彩排装", sub: "参考图⑤灵感 · 条纹衫+酒红领带" },
+    { outfit: "winter_2016", facing: "front", pose: "idle", expr: "calm", t: "③ 2016 冬日驼色大衣", sub: "灰围巾雪夜酒馆 · 摘镜少年" },
+    { outfit: "summer_2016", facing: "front", pose: "idle", expr: "calm", t: "④ 2016 盛夏白T", sub: "天台并肩写歌 · 摘镜清爽" },
+    { outfit: "stage", facing: "right34", pose: "mic_raise_hand", prop: "mic", expr: "sing_closed", t: "3/4 右侧 · 深情演唱", sub: "挂耳耳返线 + 分缕逗号刘海" },
+    { outfit: "rehearsal", facing: "left34", pose: "adjust_glasses", expr: "determined", t: "3/4 左侧 · 推细金框", sub: "墨蓝高光挑染 + 灵动指尖" },
+    { outfit: "stage", facing: "back", pose: "idle", prop: "guitar_back", expr: "calm", t: "背影 · 斜背蓝吉他", sub: "分缕发旋 + 贴背肩胛定位" }
+  ];
+  xueCards.forEach((c, i) => {
+    const cx = 215 + i * 328, cy = 540;
+    wcBackdrop(cx, cy - 140, 118, 128, i < 2 || i >= 4 ? "rgba(182, 224, 234, 0.34)" : "rgba(240, 212, 178, 0.34)");
+    C.drawCharacter(ctx, "xue", {
+      x: cx, y: cy, scale: 1.32,
+      outfit: c.outfit, facing: c.facing, pose: c.pose, expr: c.expr, prop: c.prop,
+      progress: 1, time: 0.4, seedOffset: i * 19
+    });
+    label(c.t, cx, cy + 36, c.sub);
+  });
+
+  // =========================================================================
+  // 第二栏：潇洒哥「赵英俊」超蓬松云朵泡芙瓣大爆炸头 × 4 套穿搭 + 多视角（共 6 格）
+  // =========================================================================
+  drawPanel(50, 650, 2300, 485, "二、潇洒哥「赵英俊」超蓬松云朵泡芙瓣爆炸头（彻底去尖刺）× 4 套穿搭 + 多视角");
+  const zhaoCards = [
+    { outfit: "corduroy", facing: "front", pose: "idle", expr: "excited", t: "① 2016 焦糖灯芯绒", sub: "酒馆碰杯经典装 · 竖纹灯芯绒" },
+    { outfit: "summer_tee", facing: "front", pose: "guitar_mic_sing", expr: "happy_open", t: "② 天台深咖短T", sub: "致敬参考图天台弹蓝吉他" },
+    { outfit: "winter_coat", facing: "front", pose: "cheers", prop: "winecup", expr: "calm", t: "③ 雪夜格子夹克围巾", sub: "羊羔绒翻领 + 暗红暖围巾" },
+    { outfit: "live_rock", facing: "front", pose: "wave", expr: "confident", t: "④ 复古黑牛仔演出装", sub: "排练室/梦境摇滚舞台" },
+    { outfit: "corduroy", facing: "right34", pose: "guitar_mic_sing", expr: "excited", t: "3/4 右侧 · 怀抱蓝吉他", sub: "云朵泡芙瓣侧影立体饱满" },
+    { outfit: "winter_coat", facing: "back", pose: "idle", expr: "calm", t: "背影 · 巨型蓬松云朵瓣", sub: "1.76倍头宽一眼辨识" }
+  ];
+  zhaoCards.forEach((c, i) => {
+    const cx = 240 + i * 384, cy = 1052;
+    wcBackdrop(cx, cy - 145, 134, 136, "rgba(244, 214, 174, 0.34)");
+    C.drawCharacter(ctx, "zhao", {
+      x: cx, y: cy, scale: 1.28,
+      outfit: c.outfit, facing: c.facing, pose: c.pose, expr: c.expr, prop: c.prop,
+      progress: 1, time: 0.5, seedOffset: 200 + i * 23
+    });
+    label(c.t, cx, cy + 36, c.sub);
+  });
+
+  // =========================================================================
+  // 第三栏：「小酒馆老板娘」温婉低盘发暖玉木簪 × 4 套穿搭 + 多视角（共 6 格）
+  // =========================================================================
+  drawPanel(50, 1160, 2300, 485, "三、「小酒馆老板娘」温婉低盘发+暖玉木簪 × 4 套烟火穿搭 + 侧颜背影");
+  const bossCards = [
+    { outfit: "tavern_apron", facing: "front", pose: "cheers", prop: "cup", expr: "calm", t: "① 酒馆棉麻围裙装", sub: "藕粉针织 + 靛蓝长围裙" },
+    { outfit: "winter_shawl", facing: "front", pose: "idle", expr: "calm", t: "② 雪夜暗红棉袄披肩", sub: "菱格棉袄 + 燕麦针织大披肩" },
+    { outfit: "newyear_festive", facing: "front", pose: "wave", expr: "happy_closed", t: "③ 除夕红盘扣新中式", sub: "立领金边三盘扣 · 电视守岁" },
+    { outfit: "spring_casual", facing: "front", pose: "idle", expr: "calm", t: "④ 春日草绿开衫", sub: "鼠尾草针织 + 碎花米白内搭" },
+    { outfit: "tavern_apron", facing: "right34", pose: "wipe_tear", expr: "teary", t: "3/4 右侧 · 听歌拭泪", sub: "温柔耳发 + 含泪星光眼" },
+    { outfit: "newyear_festive", facing: "back", pose: "idle", expr: "calm", t: "背影 · 低盘发与暖玉簪", sub: "温润玉珠木簪清晰可见" }
+  ];
+  bossCards.forEach((c, i) => {
+    const cx = 240 + i * 384, cy = 1562;
+    wcBackdrop(cx, cy - 140, 122, 128, "rgba(242, 206, 194, 0.34)");
+    C.drawCharacter(ctx, "boss", {
+      x: cx, y: cy, scale: 1.32,
+      outfit: c.outfit, facing: c.facing, pose: c.pose, expr: c.expr, prop: c.prop,
+      progress: 1, time: 0.4, seedOffset: 400 + i * 17
+    });
+    label(c.t, cx, cy + 36, c.sub);
+  });
+
+  // =========================================================================
+  // 第四栏：「异乡女旅人」彻底去帽（暖栗棕微卷披发+珍珠夹）× 4 套穿搭 + 多视角（共 6 格）
+  // =========================================================================
+  drawPanel(50, 1670, 2300, 485, "四、「异乡女旅人」彻底去贝雷帽！暖栗棕中长微卷披发+珍珠发夹 × 4 套归乡穿搭 + 侧颜背影");
+  const travCards = [
+    { outfit: "winter_travel", facing: "front", pose: "read_ticket", prop: "ticket", expr: "sad", t: "① 2016 雪夜松绿呢大衣", sub: "奶白粗织围巾 + 棕邮差包" },
+    { outfit: "commute_trench", facing: "front", pose: "walk", expr: "calm", t: "② 异乡卡其风衣", sub: "条纹针织内搭 + 经典腰带风衣" },
+    { outfit: "hsr_modern", facing: "front", pose: "idle", prop: "phone", expr: "calm", t: "③ 2025 高铁燕麦白短外套", sub: "雾霾蓝高领针织 + 轻快小白鞋" },
+    { outfit: "newyear_home", facing: "front", pose: "wave", expr: "excited", t: "④ 除夕樱桃红软毛衣", sub: "白娃娃领 + 米白格纹下摆" },
+    { outfit: "winter_travel", facing: "right34", pose: "read_ticket", prop: "ticket", expr: "teary", t: "3/4 右侧 · 站台看车票", sub: "空气八字刘海 + 珍珠小发夹" },
+    { outfit: "commute_trench", facing: "back", pose: "idle", expr: "calm", t: "背影 · 栗棕波浪长披发", sub: "微卷发尾自然轻扬零违和" }
+  ];
+  travCards.forEach((c, i) => {
+    const cx = 240 + i * 384, cy = 2072;
+    wcBackdrop(cx, cy - 140, 122, 128, "rgba(196, 224, 214, 0.36)");
+    C.drawCharacter(ctx, "traveler", {
+      x: cx, y: cy, scale: 1.32,
+      outfit: c.outfit, facing: c.facing, pose: c.pose, expr: c.expr, prop: c.prop,
+      progress: 1, time: 0.4, seedOffset: 600 + i * 19
+    });
+    label(c.t, cx, cy + 36, c.sub);
+  });
+
+  // =========================================================================
+  // 第五栏：名场面原画交互校验（双层桌手 / 立麦抱吉他 / 天台并肩 / 跨时空IK击掌）
+  // =========================================================================
+  drawPanel(50, 2180, 2300, 570, "五、四大灵魂名场面 2.5 头身精绘校验（双层桌沿零穿模 / 立麦弹唱 / 天台并肩 / 跨时空 IK 掌心相触）");
+
+  // 1) 趴桌发现小洞
+  {
+    const cx = 310, cy = 2645;
+    wcBackdrop(cx, cy - 145, 165, 130, "rgba(176, 224, 238, 0.34)");
+    C.drawCharacter(ctx, "xue", {
+      x: cx, y: cy, scale: 1.38, outfit: "stage", pose: "desk_hole_excited", expr: "excited",
+      hideLegs: true, omitForegroundArms: true, noShadow: true, progress: 1, time: 0.3, seedOffset: 701
+    });
+    ctx.fillStyle = "#F7F4EC"; ctx.fillRect(cx - 210, cy - 64, 420, 120);
+    C.inkLine(ctx, [[cx - 205, cy - 64], [cx + 205, cy - 64]], "#523D31", 4.5, () => 0.5, false, 0.25);
+    // 桌面上那个可爱小黑洞（呼应参考图「这里有个洞！」）
+    ctx.fillStyle = "#3E2F26";
+    ctx.beginPath(); ctx.ellipse(cx - 86, cy - 48, 12, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+    C.drawCharacter(ctx, "xue", {
+      x: cx, y: cy, scale: 1.38, outfit: "stage", pose: "desk_hole_excited", expr: "excited",
+      onlyForegroundArms: true, progress: 1, time: 0.3, seedOffset: 701
+    });
+    label("① 这里有个洞！（双层桌沿覆手）", cx, cy + 68, "前手精准压桌沿，下身自然遮挡");
+  }
+
+  // 2) 立麦抱天蓝吉他
+  {
+    const cx = 860, cy = 2655;
+    wcBackdrop(cx, cy - 150, 160, 145, "rgba(176, 224, 238, 0.36)");
+    C.drawCharacter(ctx, "xue", {
+      x: cx, y: cy, scale: 1.36, outfit: "stage", pose: "guitar_mic_sing", expr: "sing",
+      prop: "mic_stand", time: 0.6, seedOffset: 702
+    });
+    label("② 你的梦想应该早已实现", cx, cy + 58, "春晚红衣 + 立麦 + 蓝吉他 + 耳返线");
+  }
+
+  // 3) 2016 天台并肩坐（摘镜白T薛 + 云瓣深咖T赵）
+  {
+    const cx = 1445, cy = 2645;
+    wcBackdrop(cx, cy - 140, 215, 138, "rgba(190, 224, 240, 0.38)");
+    C.inkLine(ctx, [[cx - 215, cy - 34], [cx + 215, cy - 48]], "#4C5876", 3.6, () => 0.5, false, 0.25);
+    C.drawCharacter(ctx, "zhao", {
+      x: cx - 78, y: cy, scale: 1.24, outfit: "summer_tee", pose: "rooftop_sit", prop: "guitar_play",
+      expr: "happy_open", noShadow: true, time: 0.4, seedOffset: 703
+    });
+    C.drawCharacter(ctx, "xue", {
+      x: cx + 78, y: cy - 6, scale: 1.24, outfit: "summer_2016", pose: "rooftop_sit",
+      expr: "calm", noShadow: true, time: 0.4, seedOffset: 704
+    });
+    label("③ 一定会的（2016 天台并肩）", cx, cy + 68, "赵深咖短T+云朵瓣 / 薛摘镜白T");
+  }
+
+  // 4) 做朋友我没给你丢脸（IK 跨时空掌心精准相触！）
+  {
+    const cx = 2030, cy = 2655;
+    wcBackdrop(cx, cy - 145, 225, 145, "rgba(182, 226, 238, 0.36)");
+    const palmX = cx - 4, palmY = cy - 110;
+    C.drawCharacter(ctx, "zhao", {
+      x: cx - 94, y: cy, scale: 1.26, outfit: "corduroy", facing: "right34",
+      pose: "high_five_right", expr: "calm",
+      handTargetR: { x: palmX - 4, y: palmY },
+      progress: 1, time: 0.5, seedOffset: 705
+    });
+    C.drawCharacter(ctx, "xue", {
+      x: cx + 94, y: cy, scale: 1.26, outfit: "stage", facing: "left34",
+      pose: "high_five_left", prop: "guitar_play", expr: "calm",
+      handTargetL: { x: palmX + 4, y: palmY },
+      progress: 1, time: 0.5, seedOffset: 706
+    });
+    // 掌心轻碰的暖金微星光
+    C.softHalo(ctx, palmX, palmY, 22, 22, "rgba(255, 224, 142, 0.45)");
+    label("④ 做朋友我没给你丢脸（IK 掌心击掌）", cx, cy + 58, "世界坐标目标锚点零穿模精准相触");
+  }
+})();
+</script>
+</body>
+</html>

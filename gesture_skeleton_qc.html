@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>v4.6 Gesture & 2-Bone IK Skeleton QC</title>
+<style>
+  body { margin: 0; background: #1A1614; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="2400" height="1680"></canvas>
+<script src="photos_v4.js"></script>
+<script src="character_v4.js"></script>
+<script src="scenes_v4.js"></script>
+<script src="scenes_v4_ext.js"></script>
+<script>
+(async function () {
+  if (window.MVPhotosV4 && window.MVPhotosV4.preloadAllPhotos) {
+    await window.MVPhotosV4.preloadAllPhotos();
+  }
+  const C = window.MVCharactersV4;
+  const S = window.MVScenesV4;
+  const main = document.getElementById("c");
+  const ctx = main.getContext("2d");
+
+  ctx.fillStyle = "#1E1916";
+  ctx.fillRect(0, 0, main.width, main.height);
+  ctx.fillStyle = "#F7EBD6";
+  ctx.font = "700 32px 'Microsoft YaHei', sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("《方的言》v4.6 2-Bone IK 刚体双段骨骼 & 手势解剖 2× 特写质检表（12 项全检）", main.width / 2, 46);
+
+  const off = document.createElement("canvas");
+  off.width = 1920; off.height = 1080;
+  const octx = off.getContext("2d");
+
+  const panels = [
+    {
+      title: "01 · 春晚举手握麦 (mic_raise_hand)",
+      drawScene: () => S.renderGalaStage(octx, { time: 109.5, raiseProg: 1.0, expr: "sing_closed" }),
+      crop: [670, 410, 580, 440]
+    },
+    {
+      title: "02 · 春晚抱蓝吉他弹唱 (guitar_mic_sing)",
+      drawScene: () => S.renderGalaStage(octx, { time: 96.5, raiseProg: 0.0, expr: "sing" }),
+      crop: [670, 410, 580, 440]
+    },
+    {
+      title: "03 · 酒馆真碰杯 (cheers + 桌沿休手)",
+      drawScene: () => S.renderTavernInterior(octx, { time: 84.5, mode: "toast", toastProg: 1.0 }),
+      crop: [660, 390, 640, 440]
+    },
+    {
+      title: "04 · 跨时空云端竖掌击掌 (high_five)",
+      drawScene: () => S.renderMacroAndFinale(octx, { time: 113.8, mode: "cloud_highfive", progress: 1.0 }),
+      crop: [560, 380, 800, 480]
+    },
+    {
+      title: "05 · 排练厅推眼镜 (adjust_glasses 肘外下)",
+      drawScene: () => S.renderRehearsalStudio(octx, { time: 136.5, showZhaoMemory: 1, pose: "adjust_glasses", prop: null, expr: "determined", progress: 1.0 }),
+      crop: [880, 460, 500, 400]
+    },
+    {
+      title: "06 · 除夕酒馆老板娘拭泪 (wipe_tear 肘外下)",
+      drawScene: () => S.renderTavernInterior(octx, { time: 144.2, mode: "boss_tv", bossOutfit: "newyear_festive", bossPose: "wipe_tear", bossExpr: "teary", bossProg: 1.0 }),
+      crop: [1320, 340, 480, 380]
+    },
+    {
+      title: "07 · 站台 3/4 挥手送行 (wave 肘外下+拇指内)",
+      drawScene: () => S.renderPlatformTrain(octx, {
+        time: 87.2, trainOffset: -40,
+        chars: [
+          { id: "zhao", outfit: "winter_coat", x: 780, y: 865, scale: 1.66, facing: "right34", pose: "wave", expr: "calm", seedOffset: 41 },
+          { id: "xue", outfit: "winter_2016", x: 1140, y: 865, scale: 1.66, facing: "left34", pose: "wave", prop: "guitar_back", expr: "teary", seedOffset: 42 }
+        ]
+      }),
+      crop: [620, 520, 680, 400]
+    },
+    {
+      title: "08 · 3/4 行走前后交替摆臂 + 远臂遮挡 (walk)",
+      drawScene: () => S.renderPlatformTrain(octx, {
+        time: 40.3, trainOffset: 0,
+        chars: [
+          { id: "zhao", outfit: "winter_coat", x: 700, y: 858, scale: 1.66, facing: "right34", pose: "walk", expr: "calm", seedOffset: 21 },
+          { id: "xue", outfit: "winter_2016", x: 960, y: 874, scale: 1.70, facing: "right34", pose: "walk", prop: "guitar_back", expr: "determined", seedOffset: 22 },
+          { id: "traveler", outfit: "commute_trench", x: 1200, y: 868, scale: 1.66, facing: "front", pose: "walk", expr: "calm", seedOffset: 31 }
+        ]
+      }),
+      crop: [560, 520, 760, 410]
+    },
+    {
+      title: "09 · 站台双手捧车票 (read_ticket 零端空气)",
+      drawScene: () => S.renderPlatformTrain(octx, {
+        time: 10.0, trainOffset: 0,
+        chars: [
+          { id: "traveler", outfit: "winter_travel", x: 1120, y: 865, scale: 1.72, facing: "left34", pose: "read_ticket", prop: "ticket", expr: "sad", seedOffset: 14 }
+        ]
+      }),
+      crop: [880, 520, 480, 380]
+    },
+    {
+      title: "10 · 出租屋双层桌写落纸 (desk_write)",
+      drawScene: () => S.renderRentalRoom(octx, { time: 75.5, xueOutfit: "summer_2016", writeProg: 0.55, expr: "determined" }),
+      crop: [640, 470, 640, 440]
+    },
+    {
+      title: "11 · 春晚后台背影开琴盒 (back_open_case 不穿背)",
+      drawScene: () => S.renderBackstageDesk(octx, { time: 12.5, mode: "open_case" }),
+      crop: [720, 450, 580, 430]
+    },
+    {
+      title: "12 · 2016 天台矮墙并肩 (rooftop_sit)",
+      drawScene: () => S.renderRooftopSunset(octx, { time: 47.0, zhaoExpr: "happy_open", xueExpr: "calm" }),
+      crop: [620, 400, 680, 430]
+    }
+  ];
+
+  const cols = 4, rows = 3;
+  const padX = 24, padY = 20, topY = 70;
+  const cellW = Math.floor((main.width - padX * (cols + 1)) / cols);
+  const cellH = Math.floor((main.height - topY - padY * (rows + 1)) / rows);
+
+  for (let i = 0; i < panels.length; i++) {
+    const p = panels[i];
+    octx.clearRect(0, 0, 1920, 1080);
+    p.drawScene();
+    const col = i % cols, row = Math.floor(i / cols);
+    const dx = padX + col * (cellW + padX);
+    const dy = topY + row * (cellH + padY);
+    const imgH = cellH - 36;
+
+    // 保持裁剪宽高比等比缩放填充
+    const [sx, sy, sw, sh] = p.crop;
+    const scale = Math.min(cellW / sw, imgH / sh);
+    const dw = sw * scale, dh = sh * scale;
+    const ox = dx + (cellW - dw) * 0.5;
+    const oy = dy + (imgH - dh) * 0.5;
+
+    ctx.fillStyle = "#120F0D";
+    ctx.fillRect(dx, dy, cellW, cellH);
+    ctx.drawImage(off, sx, sy, sw, sh, ox, oy, dw, dh);
+    ctx.strokeStyle = "#8C735B";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(dx, dy, cellW, cellH);
+
+    ctx.fillStyle = "#2A231E";
+    ctx.fillRect(dx, dy + imgH, cellW, 36);
+    ctx.fillStyle = "#F8EAD0";
+    ctx.font = "700 18px 'Microsoft YaHei', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(p.title, dx + cellW * 0.5, dy + imgH + 24);
+  }
+  window.__QC_DONE__ = true;
+})();
+</script>
+</body>
+</html>

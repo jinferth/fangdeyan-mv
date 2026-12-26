@@ -1,0 +1,10 @@
+# 大体积成片 MP4 (>100 MB) 托管于 GitHub Release v4.6，避免超出 Git 单文件限制
+fangdeyan_mv_1080p.mp4
+fangdeyan_mv_v4_1080p.mp4
+
+# 临时缓存与系统文件
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*.log

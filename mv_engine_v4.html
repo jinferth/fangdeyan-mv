@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>《方的言 (Live)》MV v4.5 全片 76 镜流式渲染与多表质检引擎</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #140c0a; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script src="character_v4.js"></script>
+<script src="photos_v4.js"></script>
+<script src="scenes_v4.js"></script>
+<script src="scenes_v4_ext.js"></script>
+<script src="shots_v4.js"></script>
+<script>
+(function () {
+  const S = window.MVScenesV4;
+  const { SHOTS_V4, TOTAL_DURATION } = window.MVShotsV4;
+  const W = 1920, H = 1080;
+
+  // 动态解析 lyrics.srt（失败时回退内置精确同步 26 句字幕）
+  let LYRICS = [];
+
+  function parseSrtTime(ts) {
+    const m = ts.trim().match(/(\d+):(\d+):(\d+)[,.](\d+)/);
+    if (!m) return 0;
+    return parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10) + parseInt(m[4], 10) / 1000;
+  }
+
+  function parseSrt(raw) {
+    const blocks = raw.replace(/\r\n/g, "\n").trim().split(/\n\s*\n/);
+    const out = [];
+    for (const b of blocks) {
+      const lines = b.split("\n").map((s) => s.trim()).filter(Boolean);
+      if (lines.length < 3) continue;
+      const tm = lines[1].split("-->");
+      if (tm.length !== 2) continue;
+      out.push({ start: parseSrtTime(tm[0]), end: parseSrtTime(tm[1]), text: lines.slice(2).join(" ") });
+    }
+    return out;
+  }
+
+  async function loadLyrics() {
+    try {
+      const r = await fetch("lyrics.srt");
+      if (r.ok) {
+        const txt = await r.text();
+        const parsed = parseSrt(txt);
+        if (parsed.length >= 20) { LYRICS = parsed; return; }
+      }
+    } catch (e) {}
+    // 精确同步兜底（与 lyrics.srt 完全一致）
+    LYRICS = parseSrt(`1
+00:00:15,960 --> 00:00:20,100
+车站曾经是小酒馆
+
+2
+00:00:21,920 --> 00:00:26,350
+有缘拼桌在你对面
+
+3
+00:00:28,050 --> 00:00:33,650
+你说的话总是要转弯
+
+4
+00:00:33,750 --> 00:00:38,750
+听不清姓方还是姓范
+
+5
+00:00:40,150 --> 00:00:44,850
+你说明天要走更远
+
+6
+00:00:46,500 --> 00:00:51,200
+不想人生留下遗憾
+
+7
+00:00:52,750 --> 00:00:58,300
+行囊装着理想与尊严
+
+8
+00:00:58,450 --> 00:01:03,800
+活出个样子给自己看
+
+9
+00:01:08,180 --> 00:01:13,700
+吃饭 你家乡怎么念
+
+10
+00:01:14,100 --> 00:01:19,400
+学得地道我就与那儿有关
+
+11
+00:01:20,250 --> 00:01:26,600
+再斟满不觉已天色将晚
+
+12
+00:01:26,780 --> 00:01:31,750
+挥挥手就当万语千言
+
+13
+00:01:32,160 --> 00:01:38,000
+再见 不知道哪一天
+
+14
+00:01:38,600 --> 00:01:44,350
+你的梦想应该早已实现
+
+15
+00:01:44,900 --> 00:01:51,350
+我依然能念得字正腔圆
+
+16
+00:01:51,450 --> 00:01:56,500
+做朋友我没给你丢脸
+
+17
+00:02:00,250 --> 00:02:04,900
+你说明天要走更远
+
+18
+00:02:06,300 --> 00:02:11,100
+不想人生留下遗憾
+
+19
+00:02:12,650 --> 00:02:18,250
+行囊装着理想与尊严
+
+20
+00:02:18,350 --> 00:02:23,400
+活出个样子给自己看
+
+21
+00:02:27,780 --> 00:02:33,200
+再见 不知道哪一天
+
+22
+00:02:33,850 --> 00:02:39,450
+你的梦想应该早已实现
+
+23
+00:02:40,200 --> 00:02:46,650
+我依然能念得字正腔圆
+
+24
+00:02:46,750 --> 00:02:51,750
+做朋友我没给你丢脸
+
+25
+00:02:52,320 --> 00:02:59,000
+一路上再听到你的方言
+
+26
+00:02:59,100 --> 00:03:04,200
+就当是你给我的诺言`);
+  }
+
+  function getSubtitleAt(t) {
+    for (const cue of LYRICS) {
+      if (t >= cue.start && t <= cue.end) {
+        const fi = S.smoothstep(cue.start, cue.start + 0.22, t);
+        const fo = 1 - S.smoothstep(cue.end - 0.22, cue.end, t);
+        return { text: cue.text, alpha: Math.min(fi, fo) };
+      }
+    }
+    return null;
+  }
+
+  const WORLD_RENDERERS = {
+    tavern_interior: S.renderTavernInterior,
+    gala_stage: S.renderGalaStage,
+    station_exterior: S.renderStationExterior,
+    platform_train: S.renderPlatformTrain,
+    rooftop_sunset: S.renderRooftopSunset,
+    rental_room: S.renderRentalRoom,
+    backstage_desk: S.renderBackstageDesk,
+    rehearsal_studio: S.renderRehearsalStudio,
+    city_rain_commute: S.renderCityRainCommute,
+    hsr_station_cabin: S.renderHsrStationCabin,
+    lantern_newyear: S.renderLanternNewYear,
+    macro_tokens_finale: S.renderMacroAndFinale,
+    photo_doc: (ctx, o) => window.MVPhotosV4.renderPhotoDocumentary(ctx, o)
+  };
+
+  function drawShotAt(ctx, shot, t) {
+    const dur = Math.max(0.01, shot.end - shot.start);
+    const u = S.clamp01((t - shot.start) / dur);
+    const cam = shot.cam || { z0: 1, z1: 1, x0: 0, x1: 0, y0: 0, y1: 0 };
+    const eu = S.easeInOutSine(u);
+    const zoom = S.lerp(cam.z0, cam.z1, eu);
+    const panX = S.lerp(cam.x0, cam.x1, eu);
+    const panY = S.lerp(cam.y0, cam.y1, eu);
+    const extra = typeof shot.params === "function" ? shot.params(u, t) : (shot.params || {});
+    const fn = WORLD_RENDERERS[shot.world] || S.renderTavernInterior;
+    fn(ctx, Object.assign({ time: t, zoom, panX, panY, u }, extra));
+
+    // Layer 2 黄金侧翼拍立得彩蛋（严格避让主角人脸与底部 120px 字幕安全区！）
+    if (shot.polaroid && window.MVPhotosV4) {
+      const p = shot.polaroid;
+      const fi = S.smoothstep(0.08, 0.28, u);
+      const fo = 1 - S.smoothstep(0.80, 0.96, u);
+      const al = Math.min(fi, fo);
+      if (al > 0.01) {
+        const isLeft = p.side === "left";
+        const px = isLeft ? 250 : 1670;
+        const py = 335 + Math.sin(t * 1.1) * 6;
+        window.MVPhotosV4.drawFloatingPolaroid(ctx, p.key, {
+          x: px, y: py, w: 280, h: 315,
+          rot: isLeft ? -0.055 : 0.055,
+          caption: p.caption || "",
+          alpha: al * 0.96,
+          zoom: S.lerp(1.01, 1.06, eu)
+        });
+      }
+    }
+  }
+
+  function findShotIndex(t) {
+    for (let i = 0; i < SHOTS_V4.length; i++) {
+      if (t >= SHOTS_V4[i].start && t < SHOTS_V4[i].end) return i;
+    }
+    return SHOTS_V4.length - 1;
+  }
+
+  function renderFrameAt(ctx, t) {
+    t = Math.max(0, Math.min(TOTAL_DURATION, t));
+    const idx = findShotIndex(t);
+    const cur = SHOTS_V4[idx];
+    const prev = idx > 0 ? SHOTS_V4[idx - 1] : null;
+    const trans = cur.trans || "cut";
+    const transDur = cur.transDur || 0.72;
+    const elapsed = t - cur.start;
+
+    if (prev && trans !== "cut" && elapsed < transDur) {
+      const p = S.clamp01(elapsed / transDur);
+      const drawA = (c) => drawShotAt(c, prev, t);
+      const drawB = (c) => drawShotAt(c, cur, t);
+      if (trans === "bleed") S.renderWatercolorBleed(ctx, drawA, drawB, p);
+      else if (trans === "bokeh") S.renderBokehDissolve(ctx, drawA, drawB, p);
+      else S.renderSoftCrossfade(ctx, drawA, drawB, p);
+    } else {
+      drawShotAt(ctx, cur, t);
+    }
+
+    // 置顶固定底部 120px 安全区手绘字幕（绝不随镜头运镜移动！）
+    const sub = getSubtitleAt(t);
+    if (sub) S.drawSubtitleV4(ctx, sub.text, sub.alpha);
+  }
+
+  window.renderFrameAt = renderFrameAt;
+
+  async function boot() {
+    await Promise.all([
+      loadLyrics(),
+      window.MVPhotosV4 ? window.MVPhotosV4.preloadAllPhotos() : Promise.resolve()
+    ]);
+    const params = new URLSearchParams(location.search);
+    const mode = params.get("mode") || "frame";
+
+    if (mode === "qc") {
+      // 渲染 4×3 = 12 格高清质检接触表（batch=photos / worlds / key1 / key2）
+      const batch = params.get("batch") || "photos";
+      const qcW = 2400, qcH = 1720;
+      const canvas = document.getElementById("c");
+      canvas.width = qcW; canvas.height = qcH;
+      canvas.style.width = qcW + "px"; canvas.style.height = qcH + "px";
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#18110E"; ctx.fillRect(0, 0, qcW, qcH);
+
+      const tmp = document.createElement("canvas");
+      tmp.width = W; tmp.height = H;
+      const tctx = tmp.getContext("2d");
+
+      let items = [];
+      let title = "";
+      if (batch === "photos") {
+        title = "《方的言 (Live)》v4.6 全部 23 张珍贵照片与参考图三层穿插高清质检表";
+        items = [
+          { t: 25.0,  tag: "S10 · 侧翼拍立得「录音棚合影」+酒馆墙面相框" },
+          { t: 52.5,  tag: "S19 · 全幅水彩闪回「录音棚合影 + 红伞眨眼」" },
+          { t: 57.8,  tag: "S21 · 出租屋灵感墙嵌入照 + 侧翼「黑白弹吉他」" },
+          { t: 78.6,  tag: "S29 · 后台通告板Q版贴纸墙 + 「这里有个洞」拍立得" },
+          { t: 89.6,  tag: "S33 · 全幅「薛之谦含泪侧颜 + 黑白弹吉他」" },
+          { t: 96.8,  tag: "S36 · 春晚舞台 + 右侧「2025春晚实拍背吉他」" },
+          { t: 109.5, tag: "S40 · 春晚挥手 + 左侧「2025春晚实拍红衣挥手」" },
+          { t: 115.8, tag: "S42 · 动画击掌后水彩晕染接「赵英俊铜牌手印」！" },
+          { t: 142.5, tag: "S51 · 除夕酒馆复古电视机真实播放「2025春晚实拍」" },
+          { t: 158.0, tag: "S57 · 终章高潮全幅「双人水彩画 + 赵Live + 春晚实拍」" },
+          { t: 168.0, tag: "S60 · 双图对照「黑白弹吉他 vs 2025春晚背吉他 + 手印」" },
+          { t: 197.2, tag: "S75 · 尾声落版「全部 23 张照片与参考图致敬相册墙」" }
+        ];
+      } else if (batch === "worlds") {
+        title = "《方的言 (Live)》v4.5 全片 12 大微缩水彩主世界高清质检总表";
+        items = [
+          { t: 1.5, tag: "World 1 · 雪夜老车站与小酒馆外景 (S01)" },
+          { t: 84.5, tag: "World 2 · 2016雪夜小酒馆内景碰杯 (S31)" },
+          { t: 41.2, tag: "World 3 · 2016雪夜绿皮车站台 (S15)" },
+          { t: 46.8, tag: "World 4 · 2016盛夏傍晚天台矮墙 (S17)" },
+          { t: 55.4, tag: "World 5 · 2016深夜出租屋双层写词 (S20)" },
+          { t: 79.1, tag: "World 6 · 2025春晚后台采访桌小洞 (S29)" },
+          { t: 133.5, tag: "World 7 · 2025暖木排练厅藏蓝西装 (S48)" },
+          { t: 60.5, tag: "World 8 · 异乡夜雨街道卡其风衣 (S22)" },
+          { t: 121.4, tag: "World 9 · 2025高铁玻璃穹顶站 (S44)" },
+          { t: 127.0, tag: "World 10 · 2025复兴号车厢归乡窗景 (S46)" },
+          { t: 161.2, tag: "World 11 · 2025除夕红灯笼烟花老街 (S58)" },
+          { t: 157.8, tag: "World 12 · 2025春晚6层舞台+跨时空同台 (S57)" }
+        ];
+      } else if (batch === "key1") {
+        title = "《方的言 (Live)》v4.5 重点镜头与 16 套穿搭质检表（上 · S02–S43）";
+        items = [
+          { t: 4.2, tag: "S02 · 微距特写 K2016 & G2025 双时代车票" },
+          { t: 7.2, tag: "S03 · 2016薛驼色大衣雪夜走近酒馆" },
+          { t: 10.0, tag: "S04 · 女旅人松绿呢大衣站台看票" },
+          { t: 12.6, tag: "S05 · 紫绒开吉他盒「是时候了」" },
+          { t: 31.5, tag: "S12 · 女旅人酒馆拼桌取暖" },
+          { t: 35.0, tag: "S13 · 微距《方的言》词本+小红花" },
+          { t: 67.2, tag: "S25 · 老板娘春日草绿开衫温柔回忆" },
+          { t: 75.5, tag: "S28 · 2016薛盛夏白T深夜写词" },
+          { t: 87.4, tag: "S32 · 赵英俊雪夜格子夹克站台送行" },
+          { t: 93.4, tag: "S35 · 春晚3D转身登台衔接(turnAngle)" },
+          { t: 113.5, tag: "S41 · 跨时空云端IK击掌「没给你丢脸」" },
+          { t: 118.4, tag: "S43 · 微距紫绒琴盒蓝吉他" }
+        ];
+      } else {
+        title = "《方的言 (Live)》v4.5 重点镜头与尾声落版质检表（下 · S49–S76）";
+        items = [
+          { t: 136.5, tag: "S49 · 排练厅藏蓝西装推眼镜+赵黑牛仔" },
+          { t: 142.4, tag: "S51 · 除夕酒馆老板娘红盘扣看春晚拭泪" },
+          { t: 144.6, tag: "S52 · 老板娘含泪微笑与复古电视机特写" },
+          { t: 146.8, tag: "S53 · 女旅人除夕樱桃红毛衣奔赴灯火" },
+          { t: 149.2, tag: "S54 · 02:27.82高潮春晚全景(立麦蓝吉他)" },
+          { t: 164.8, tag: "S59 · 副歌高潮抬手挥手+身后斜背吉他" },
+          { t: 167.8, tag: "S60 · 终章云端IK掌心相触绽放金星" },
+          { t: 170.5, tag: "S61 · 春晚舞台金光赵英俊并肩挥手" },
+          { t: 173.1, tag: "S62 · 蒙太奇回望雪夜小酒馆门前" },
+          { t: 180.4, tag: "S65 · 03:01.30「就当是你给我的诺言」顶峰" },
+          { t: 193.9, tag: "S73 · 03:13.20最后重音落点词本小红花" },
+          { t: 197.0, tag: "S75 · 诗意冷压水彩落版致敬潇洒哥" }
+        ];
+      }
+
+      ctx.fillStyle = "#FAF0DC"; ctx.font = "700 32px 'Microsoft YaHei', sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(title, qcW / 2, 48);
+
+      const cols = 3, rows = 4;
+      const cw = 760, ch = 365;
+      const gapX = 30, gapY = 46;
+      const ox = (qcW - (cw * cols + gapX * (cols - 1))) / 2;
+      const oy = 76;
+
+      items.forEach((it, idx) => {
+        const col = idx % cols, row = Math.floor(idx / cols);
+        const x = ox + col * (cw + gapX);
+        const y = oy + row * (ch + gapY);
+        tctx.clearRect(0, 0, W, H);
+        renderFrameAt(tctx, it.t);
+        ctx.drawImage(tmp, x, y, cw, ch);
+        ctx.strokeStyle = "rgba(243, 202, 122, 0.50)"; ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, cw, ch);
+        ctx.fillStyle = "#F5E4C6"; ctx.font = "600 18px 'Microsoft YaHei', sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(it.tag, x + cw / 2, y + ch + 26);
+      });
+      document.title = "QC_DONE_" + batch;
+    } else if (mode === "worker") {
+      // HTTP/1.1 Keep-Alive 高速多进程管道推流工作模式（零临时 PNG！）
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const port = params.get("port");
+      const startF = parseInt(params.get("start") || "0", 10);
+      const endF = parseInt(params.get("end") || "5972", 10);
+      const wid = params.get("wid") || "0";
+      const fps = 30;
+
+      for (let f = startF; f < endF; f++) {
+        renderFrameAt(ctx, f / fps);
+        const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.97));
+        const buf = await blob.arrayBuffer();
+        await fetch(`http://127.0.0.1:${port}/frame?w=${wid}&f=${f}`, { method: "POST", body: buf });
+      }
+      await fetch(`http://127.0.0.1:${port}/done?w=${wid}`, { method: "POST" });
+      document.title = "DONE_" + wid;
+    } else {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const t = parseFloat(params.get("t") || "84.5");
+      renderFrameAt(ctx, t);
+      document.title = "FRAME_DONE";
+    }
+  }
+
+  boot().catch((err) => { document.title = "ERR_" + String(err); });
+})();
+</script>
+</body>
+</html>

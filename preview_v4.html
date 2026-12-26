@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>《方的言 (Live)》v4.5 里程碑 2 动态样片引擎</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #140c0a; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script src="character_v4.js"></script>
+<script src="scenes_v4.js"></script>
+<script>
+(function () {
+  const S = window.MVScenesV4;
+  const W = 1920, H = 1080;
+
+  // 对应原曲 01:35.00 -> 01:43.00（8.00 秒精剪）的精确歌词时间轴（相对 0.00s..8.00s）：
+  //  - Cue 13: 01:32.16 -> 01:38.00 => 相对 0.00s -> 3.00s 「再见 不知道哪一天」
+  //  - Cue 14: 01:38.60 -> 01:44.35 => 相对 3.60s -> 8.00s 「你的梦想应该早已实现」
+  const PREVIEW_LYRICS = [
+    { start: 0.00, end: 3.00, text: "再见 不知道哪一天" },
+    { start: 3.60, end: 8.00, text: "你的梦想应该早已实现" }
+  ];
+
+  function getSubtitleAt(t) {
+    for (const cue of PREVIEW_LYRICS) {
+      if (t >= cue.start && t <= cue.end) {
+        const fadeIn = S.smoothstep(cue.start, cue.start + 0.24, t);
+        const fadeOut = 1 - S.smoothstep(cue.end - 0.24, cue.end, t);
+        return { text: cue.text, alpha: Math.min(fadeIn, fadeOut) };
+      }
+    }
+    return null;
+  }
+
+  function renderPreviewFrame(ctx, t) {
+    // 0.0s .. 3.0s: World A (2016 雪夜小酒馆内景 · 慢推镜头 + 0->1 暖灯碰杯弧线)
+    // 3.0s .. 4.1s: 真实冷压纸纹水彩毛细晕染转场（从酒馆吊灯暖金晕染进 2025 春晚追光！）
+    // 4.1s .. 8.0s: World B (2025 春晚水彩大舞台 · 柔缓推进 + 立麦弹蓝吉他 -> 副歌深情抬手)
+    const drawTavern = (targetCtx) => {
+      const k = S.clamp01(t / 4.1);
+      const zoom = S.lerp(1.00, 1.09, S.easeInOutSine(k));
+      const panX = S.lerp(-14, 16, k);
+      const panY = S.lerp(6, -12, k);
+      // 单向碰杯弧线：0.55s -> 2.15s 从 0->1 举杯轻碰，随后定格余韵！
+      const toastProg = S.clamp01((t - 0.55) / 1.60);
+      S.renderTavernInterior(targetCtx, { time: t, zoom, panX, panY, toastProg });
+    };
+
+    const drawStage = (targetCtx) => {
+      const localT = Math.max(0, t - 3.0);
+      const k = S.clamp01(localT / 5.0);
+      const zoom = S.lerp(1.06, 1.00, S.easeOutCubic(k)) + S.lerp(0, 0.04, S.easeInOutSine(S.clamp01((t - 5.4) / 2.6)));
+      const panY = S.lerp(-18, 4, S.easeOutCubic(k));
+      // 4.1s..5.8s 保持立麦抱天蓝吉他深情演唱，5.8s..7.0s 单向 0->1 深情抬手挥向远方并定格留白！
+      const raiseProg = S.clamp01((t - 5.85) / 1.15);
+      S.renderGalaStage(targetCtx, { time: t, zoom, panX: 0, panY, raiseProg });
+    };
+
+    if (t <= 3.0) {
+      drawTavern(ctx);
+    } else if (t < 4.1) {
+      const p = (t - 3.0) / 1.1;
+      S.renderWatercolorBleed(ctx, drawTavern, drawStage, p);
+    } else {
+      drawStage(ctx);
+    }
+
+    // 置顶固定底部 120px 安全区手绘字幕（绝不随镜头移动！）
+    const sub = getSubtitleAt(t);
+    if (sub) S.drawSubtitleV4(ctx, sub.text, sub.alpha);
+  }
+
+  window.renderPreviewFrame = renderPreviewFrame;
+
+  const params = new URLSearchParams(location.search);
+  const mode = params.get("mode") || "frame";
+
+  if (mode === "qc") {
+    // 渲染 3×2 高清 6 帧多时刻 QC 接触表（2400×1460）供肉眼严格验图！
+    const qcW = 2400, qcH = 1460;
+    const canvas = document.getElementById("c");
+    canvas.width = qcW; canvas.height = qcH;
+    canvas.style.width = qcW + "px"; canvas.style.height = qcH + "px";
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#1B1310";
+    ctx.fillRect(0, 0, qcW, qcH);
+    ctx.fillStyle = "#FAF0DC";
+    ctx.font = "700 32px 'Microsoft YaHei', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("《方的言 (Live)》v4.5 里程碑 2 · 8 秒动态样片关键帧质检表（6 时刻全流程检验）", qcW / 2, 48);
+
+    const tmp = document.createElement("canvas");
+    tmp.width = W; tmp.height = H;
+    const tctx = tmp.getContext("2d");
+
+    const samples = [
+      { t: 0.45, tag: "0.45s · 2016雪夜小酒馆开场（窗外绿皮车+举杯起势）" },
+      { t: 2.35, tag: "2.35s · IK目标锚点暖灯碰杯（金芒+面碗热气+日历彩蛋）" },
+      { t: 3.42, tag: "3.42s · 冷压纸纹水彩晕染初期（湿画金边毛细扩散）" },
+      { t: 3.68, tag: "3.68s · 冷压纸纹水彩晕染中后期（零PPT滑块！）" },
+      { t: 5.00, tag: "5.00s · 2025春晚水彩大舞台（立麦蓝吉他+倒影+乐队）" },
+      { t: 7.40, tag: "7.40s · 副歌高潮单向抬手定格（暖金追光+荧光海）" }
+    ];
+
+    const cw = 760, ch = 428;
+    const gapX = 32, gapY = 92;
+    const ox = (qcW - (cw * 3 + gapX * 2)) / 2;
+    const oy = 84;
+
+    samples.forEach((s, idx) => {
+      const col = idx % 3, row = Math.floor(idx / 3);
+      const x = ox + col * (cw + gapX);
+      const y = oy + row * (ch + gapY);
+      tctx.clearRect(0, 0, W, H);
+      renderPreviewFrame(tctx, s.t);
+      ctx.drawImage(tmp, x, y, cw, ch);
+      ctx.strokeStyle = "rgba(243, 202, 122, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, cw, ch);
+      ctx.fillStyle = "#F7E6C8";
+      ctx.font = "600 20px 'Microsoft YaHei', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(s.tag, x + cw / 2, y + ch + 34);
+    });
+  } else if (mode === "worker") {
+    // HTTP/1.1 Keep-Alive 高速流式管道帧推流工作模式（零临时PNG！）
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const port = params.get("port");
+    const startF = parseInt(params.get("start") || "0", 10);
+    const endF = parseInt(params.get("end") || "240", 10);
+    const wid = params.get("wid") || "0";
+    const fps = 30;
+
+    async function runWorker() {
+      for (let f = startF; f < endF; f++) {
+        renderPreviewFrame(ctx, f / fps);
+        const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.97));
+        const buf = await blob.arrayBuffer();
+        await fetch(`http://127.0.0.1:${port}/frame?w=${wid}&f=${f}`, {
+          method: "POST",
+          body: buf
+        });
+      }
+      await fetch(`http://127.0.0.1:${port}/done?w=${wid}`, { method: "POST" });
+      document.title = "DONE_" + wid;
+    }
+    runWorker().catch((err) => {
+      document.title = "ERR_" + wid + "_" + String(err);
+    });
+  } else {
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const t = parseFloat(params.get("t") || "2.3");
+    renderPreviewFrame(ctx, t);
+  }
+})();
+</script>
+</body>
+</html>

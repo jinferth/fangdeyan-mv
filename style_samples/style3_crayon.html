@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>方的言 - 样图③ 蜡笔水彩手绘绘本 (1920x1080)</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 1920px; height: 1080px;
+    overflow: hidden; background: #f5f2e9;
+  }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const W = 1920, H = 1080;
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+
+  let seed = 20250128;
+  function rand() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function randRange(a, b) { return a + rand() * (b - a); }
+
+  // =========================================================================
+  // 1. REAL COLD-PRESS WATERCOLOR PAPER BUMP TEXTURE (Matching Reference Art!)
+  // =========================================================================
+  function buildColdPressPaper(w, h) {
+    const pc = document.createElement("canvas");
+    pc.width = w; pc.height = h;
+    const pctx = pc.getContext("2d");
+    const img = pctx.createImageData(w, h);
+    const d = img.data;
+    // Fast 2-octave embossed cotton paper grain (warm off-white #f6f3eb)
+    const gw = Math.ceil(w / 4) + 2, gh = Math.ceil(h / 4) + 2;
+    const coarse = new Float32Array(gw * gh);
+    for (let i = 0; i < coarse.length; i++) coarse[i] = rand();
+
+    for (let y = 0; y < h; y++) {
+      const gy = y >> 2, fy = (y & 3) / 4;
+      for (let x = 0; x < w; x++) {
+        const gx = x >> 2, fx = (x & 3) / 4;
+        const idx = gy * gw + gx;
+        const c00 = coarse[idx], c10 = coarse[idx + 1];
+        const c01 = coarse[idx + gw], c11 = coarse[idx + gw + 1];
+        const v0 = c00 + (c10 - c00) * fx;
+        const v1 = c01 + (c11 - c01) * fx;
+        const bump = v0 + (v1 - v0) * fy;
+        // Directional emboss light (top-left warm light catching cold-press dimples)
+        const cPrev = coarse[Math.max(0, idx - 1 - gw)];
+        const emboss = (bump - cPrev) * 20;
+        const fine = (rand() - 0.5) * 10;
+        const o = (y * w + x) * 4;
+        d[o]     = Math.max(210, Math.min(255, 246 + emboss + fine));
+        d[o + 1] = Math.max(206, Math.min(255, 243 + emboss + fine * 0.96));
+        d[o + 2] = Math.max(198, Math.min(255, 234 + emboss + fine * 0.88));
+        d[o + 3] = 255;
+      }
+    }
+    pctx.putImageData(img, 0, 0);
+    return pc;
+  }
+
+  // Generate reusable tileable 384x384 cold-press paper canvas (fast & crisp)
+  const paperTile = buildColdPressPaper(384, 384);
+  const paperPat = ctx.createPattern(paperTile, "repeat");
+
+  // =========================================================================
+  // 2. WATERCOLOR WASH + DRY WAX CRAYON + SOFT HAND-DRAWN PENCIL ENGINE
+  // =========================================================================
+  function organicPoly(pts, step = 18, wobble = 3.2, closed = true) {
+    const out = [];
+    const n = pts.length;
+    const count = closed ? n : n - 1;
+    for (let i = 0; i < count; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const dist = Math.hypot(dx, dy);
+      const segs = Math.max(1, Math.round(dist / step));
+      const nx = -dy / (dist || 1), ny = dx / (dist || 1);
+      for (let s = 0; s < segs; s++) {
+        const t = s / segs;
+        const j = (rand() - 0.5) * 2 * wobble;
+        out.push([a[0] + dx * t + nx * j, a[1] + dy * t + ny * j]);
+      }
+    }
+    if (!closed) out.push(pts[n - 1]);
+    return out;
+  }
+
+  function traceSmooth(pts, closed = true) {
+    if (pts.length < 2) return;
+    ctx.beginPath();
+    if (closed) {
+      const startX = (pts[pts.length - 1][0] + pts[0][0]) / 2;
+      const startY = (pts[pts.length - 1][1] + pts[0][1]) / 2;
+      ctx.moveTo(startX, startY);
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], next = pts[(i + 1) % pts.length];
+        ctx.quadraticCurveTo(p[0], p[1], (p[0] + next[0]) / 2, (p[1] + next[1]) / 2);
+      }
+      ctx.closePath();
+    } else {
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const p = pts[i], next = pts[i + 1];
+        ctx.quadraticCurveTo(p[0], p[1], (p[0] + next[0]) / 2, (p[1] + next[1]) / 2);
+      }
+      ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    }
+  }
+
+  function ellipsePts(cx, cy, rx, ry, steps = 26) {
+    const pts = [];
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      pts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
+    }
+    return pts;
+  }
+
+  // Soft wet-on-wet watercolor polygon fill (multiple translucent bloom passes + subtle pigment edge pooling)
+  function watercolorFill(rawPts, hexColors, opts = {}) {
+    const passes = opts.passes ?? 4;
+    const wobble = opts.wobble ?? 4.5;
+    const baseAlpha = opts.alpha ?? 0.34;
+    const cols = Array.isArray(hexColors) ? hexColors : [hexColors];
+
+    // Compute bounding box for organic wet pigment blotches inside
+    let minX = W, minY = H, maxX = 0, maxY = 0;
+    for (const [x, y] of rawPts) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+
+    ctx.save();
+    for (let p = 0; p < passes; p++) {
+      const jPts = organicPoly(rawPts, opts.step ?? 20, wobble * (1 + p * 0.15), true);
+      traceSmooth(jPts, true);
+      ctx.fillStyle = cols[p % cols.length];
+      ctx.globalAlpha = baseAlpha * (p === 0 ? 1.15 : 0.85);
+      ctx.fill();
+    }
+
+    // Clip inside shape and stamp mottled wet-on-wet watercolor pigment blooms + dry crayon tooth!
+    const clipPts = organicPoly(rawPts, opts.step ?? 18, wobble * 0.65, true);
+    ctx.save();
+    traceSmooth(clipPts, true);
+    ctx.clip();
+
+    const blotches = opts.blotches ?? 14;
+    const bw = Math.max(20, maxX - minX), bh = Math.max(20, maxY - minY);
+    for (let i = 0; i < blotches; i++) {
+      const bx = randRange(minX, maxX), by = randRange(minY, maxY);
+      const br = randRange(Math.min(bw, bh) * 0.16, Math.max(bw, bh) * 0.42);
+      const g = ctx.createRadialGradient(bx, by, br * 0.08, bx, by, br);
+      const col = cols[Math.floor(rand() * cols.length)];
+      g.addColorStop(0, col);
+      g.addColorStop(0.7, col);
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.globalAlpha = randRange(0.08, 0.22);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Optional dry crayon hatch strokes inside shape!
+    if (opts.crayon) {
+      const cCount = opts.crayonCount ?? 75;
+      const angle = opts.crayonAngle ?? -0.25;
+      const cCol = opts.crayonColor || cols[cols.length - 1];
+      for (let i = 0; i < cCount; i++) {
+        const sx = randRange(minX - 10, maxX + 10);
+        const sy = randRange(minY - 10, maxY + 10);
+        const len = randRange(24, 95);
+        crayonStroke(sx, sy, sx + Math.cos(angle) * len, sy + Math.sin(angle) * len, cCol, randRange(4, 11), randRange(0.12, 0.30));
+      }
+    }
+
+    // Subtle watercolor back-run / dark edge pooling
+    if (opts.edgePool !== false) {
+      traceSmooth(clipPts, true);
+      ctx.globalAlpha = opts.edgeAlpha ?? 0.22;
+      ctx.strokeStyle = cols[0];
+      ctx.lineWidth = opts.edgeWidth ?? 5;
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // Dry wax crayon textured stroke (broken waxy bristles catching cold-press paper grain!)
+  function crayonStroke(x0, y0, x1, y1, color, width = 8, alpha = 0.45) {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(4, Math.ceil(dist / 3.5));
+    ctx.save();
+    ctx.fillStyle = color;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const px = x0 + (x1 - x0) * t;
+      const py = y0 + (y1 - y0) * t;
+      // 4-6 micro waxy grain bristles per step
+      for (let b = 0; b < 5; b++) {
+        if (rand() < 0.28) continue; // paper tooth skip!
+        const ox = (rand() - 0.5) * width;
+        const oy = (rand() - 0.5) * width;
+        ctx.globalAlpha = alpha * randRange(0.45, 1.0);
+        ctx.fillRect(px + ox, py + oy, randRange(1.4, 3.2), randRange(1.4, 3.0));
+      }
+    }
+    ctx.restore();
+  }
+
+  // Soft hand-drawn colored-pencil / ink contour (2 slightly offset jittered passes, organic storybook feel!)
+  function pencilOutline(rawPts, color = "#3a2e28", width = 3.2, closed = true, wobble = 2.0) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let pass = 0; pass < 2; pass++) {
+      const pts = organicPoly(rawPts, 16, wobble * (pass === 0 ? 1.0 : 1.35), closed);
+      traceSmooth(pts, closed);
+      ctx.lineWidth = width * (pass === 0 ? 1.0 : 0.65);
+      ctx.globalAlpha = pass === 0 ? 0.85 : 0.42;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawWatercolorHalo(cx, cy, rx, ry, colorStops) {
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const ox = (rand() - 0.5) * rx * 0.22;
+      const oy = (rand() - 0.5) * ry * 0.22;
+      const r = Math.max(rx, ry) * randRange(0.75, 1.12);
+      const g = ctx.createRadialGradient(cx + ox, cy + oy, r * 0.08, cx + ox, cy + oy, r);
+      for (const [stop, col] of colorStops) g.addColorStop(stop, col);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(cx + ox, cy + oy, rx * randRange(0.8, 1.12), ry * randRange(0.8, 1.12), randRange(-0.2, 0.2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // LAYER 0: WARM IVORY COLD-PRESS WATERCOLOR PAPER BASE
+  // =========================================================================
+  ctx.fillStyle = paperPat;
+  ctx.fillRect(0, 0, W, H);
+
+  // =========================================================================
+  // LAYER 1: COOL REALITY — MISTY WATERCOLOR TWILIGHT STATION OUTSIDE WINDOW
+  // (Soft sky-blue watercolor washes inspired directly by the reference sky halos!)
+  // =========================================================================
+  ctx.save();
+  ctx.beginPath(); ctx.rect(72, 52, 1044, 704); ctx.clip();
+
+  // Luminous translucent misty-blue twilight wash (cool reality)
+  drawWatercolorHalo(560, 210, 620, 260, [[0, "rgba(118, 174, 198, 0.55)"], [0.65, "rgba(148, 196, 214, 0.36)"], [1, "rgba(218, 232, 236, 0)"]]);
+  drawWatercolorHalo(320, 140, 420, 200, [[0, "rgba(82, 128, 152, 0.48)"], [0.7, "rgba(116, 162, 184, 0.24)"], [1, "rgba(180, 208, 218, 0)"]]);
+  drawWatercolorHalo(860, 180, 380, 190, [[0, "rgba(128, 186, 204, 0.45)"], [0.7, "rgba(162, 210, 222, 0.25)"], [1, "rgba(220, 236, 240, 0)"]]);
+  // Soft warm-ochre horizon glow (winter dusk mist)
+  drawWatercolorHalo(580, 465, 580, 120, [[0, "rgba(232, 208, 172, 0.56)"], [0.65, "rgba(224, 202, 174, 0.28)"], [1, "rgba(240, 228, 210, 0)"]]);
+
+  // Dry white-blue crayon cloud wisps
+  for (let i = 0; i < 24; i++) {
+    crayonStroke(randRange(110, 460), randRange(180, 240), randRange(220, 560), randRange(175, 245), "#f5f7f6", randRange(8, 16), 0.24);
+    crayonStroke(randRange(680, 980), randRange(145, 205), randRange(780, 1080), randRange(140, 210), "#f3f6f7", randRange(8, 15), 0.22);
+  }
+
+  // Soft distant watercolor town silhouettes + water tower
+  const townPts = [
+    [64, 540], [64, 446], [142, 446], [142, 468], [212, 468], [212, 418], [280, 418],
+    [280, 474], [380, 474], [380, 442], [462, 442], [462, 466], [565, 466], [565, 426],
+    [640, 426], [640, 458], [740, 458], [740, 434], [835, 434], [835, 462], [955, 462],
+    [955, 418], [1055, 418], [1055, 450], [1124, 450], [1124, 540]
+  ];
+  watercolorFill(townPts, ["#4c6878", "#617f90", "#3e5766"], { passes: 3, alpha: 0.42, wobble: 3.5, blotches: 16 });
+  // Distant warm window dabs
+  for (let i = 0; i < 22; i++) {
+    ctx.fillStyle = "rgba(246, 206, 126, 0.8)";
+    ctx.beginPath(); ctx.arc(randRange(95, 1085), randRange(440, 490), randRange(2.5, 4.5), 0, Math.PI * 2); ctx.fill();
+  }
+  // Water tower & telegraph poles in soft blue-grey pencil
+  watercolorFill([[296, 368], [344, 368], [344, 410], [296, 410]], ["#3c5462"], { passes: 2, alpha: 0.5, wobble: 2 });
+  watercolorFill([[288, 368], [320, 344], [352, 368]], ["#3c5462"], { passes: 2, alpha: 0.55, wobble: 2 });
+  pencilOutline([[304, 410], [296, 472]], "#3b5260", 2.8, false, 1.5);
+  pencilOutline([[336, 410], [344, 472]], "#3b5260", 2.8, false, 1.5);
+  for (const px of [175, 525, 885]) {
+    pencilOutline([[px, 276], [px, 515]], "#465e6d", 3.6, false, 1.6);
+    pencilOutline([[px - 22, 294], [px + 22, 294]], "#465e6d", 2.6, false, 1.2);
+  }
+  ctx.strokeStyle = "rgba(68, 92, 106, 0.52)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(64, 302); ctx.quadraticCurveTo(120, 316, 175, 294);
+  ctx.quadraticCurveTo(350, 326, 525, 294); ctx.quadraticCurveTo(705, 326, 885, 294);
+  ctx.quadraticCurveTo(1005, 318, 1124, 300); ctx.stroke();
+
+  // Green-skin train (绿皮火车) painted in mottled pine-green watercolor + dry crayon streaks!
+  watercolorFill([[64, 488], [1124, 488], [1124, 606], [64, 606]], ["#2d5549", "#3d6b5c", "#26473d"], {
+    passes: 4, alpha: 0.44, wobble: 3, blotches: 22, crayon: true, crayonCount: 65, crayonAngle: 0, crayonColor: "#244339"
+  });
+  // Cream-ochre train stripe & snowy roof highlight
+  crayonStroke(64, 560, 1124, 560, "#e8dab8", 12, 0.72);
+  crayonStroke(64, 484, 1124, 484, "#eef3f4", 12, 0.78);
+  pencilOutline([[64, 488], [1124, 488], [1124, 606], [64, 606]], "#283f38", 2.8, true, 2.2);
+  for (const gx of [388, 788]) crayonStroke(gx, 484, gx, 606, "#223035", 10, 0.8);
+  const tWins = [104, 160, 216, 272, 328, 424, 480, 536, 592, 648, 704, 824, 880, 936, 992, 1048];
+  for (const wx of tWins) {
+    watercolorFill([[wx, 508], [wx + 38, 508], [wx + 38, 542], [wx, 542]], ["#f4c76e", "#e8a84a"], { passes: 3, alpha: 0.6, wobble: 1.5, blotches: 3, edgePool: false });
+    pencilOutline([[wx, 508], [wx + 38, 508], [wx + 38, 542], [wx, 542]], "#324943", 2.2, true, 1.2);
+    // Warm watercolor reflection blooming onto snowy platform
+    drawWatercolorHalo(wx + 19, 646, 28, 22, [[0, "rgba(242, 198, 116, 0.34)"], [1, "rgba(242, 198, 116, 0)"]]);
+  }
+
+  // Snowy station platform in soft blue-white watercolor & crayon strokes
+  watercolorFill([[64, 606], [1124, 606], [1124, 756], [64, 756]], ["#d4e1e6", "#bdd0d8", "#e8eef0"], {
+    passes: 3, alpha: 0.45, wobble: 3, blotches: 16, crayon: true, crayonCount: 55, crayonAngle: 0, crayonColor: "#f7f8f6"
+  });
+  crayonStroke(64, 622, 1124, 622, "#d8ba8c", 8, 0.58);
+
+  // Station Canopy & Platform Hanging Lamp
+  watercolorFill([[64, 102], [790, 168], [790, 198], [64, 146]], ["#3a5260", "#4d6878"], { passes: 3, alpha: 0.52, wobble: 2.8, crayon: true, crayonCount: 40, crayonAngle: 0.08, crayonColor: "#2d404c" });
+  pencilOutline([[64, 102], [790, 168], [790, 198], [64, 146]], "#2c3f4a", 3.0, true, 2.0);
+  crayonStroke(64, 102, 790, 168, "#f5f7f7", 8, 0.72); // snow ridge
+  watercolorFill([[214, 152], [232, 152], [232, 710], [214, 710]], ["#384c59"], { passes: 2, alpha: 0.6, wobble: 2 });
+  pencilOutline([[336, 162], [336, 204]], "#2d3f4a", 3.4, false, 1.2);
+  drawWatercolorHalo(336, 214, 118, 104, [[0, "rgba(255, 238, 184, 0.75)"], [0.5, "rgba(240, 204, 134, 0.32)"], [1, "rgba(240, 204, 134, 0)"]]);
+  watercolorFill([[310, 212], [324, 198], [348, 198], [362, 212]], ["#344956"], { passes: 2, alpha: 0.7, wobble: 1.5 });
+
+  // Soft chalky snowflakes drifting outside
+  for (let i = 0; i < 68; i++) {
+    ctx.fillStyle = `rgba(252, 251, 247, ${randRange(0.55, 0.92)})`;
+    ctx.beginPath(); ctx.arc(randRange(80, 1095), randRange(66, 715), randRange(2.4, 6.2), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // =========================================================================
+  // LAYER 2: WARM EVERYDAY TAVERN INTERIOR — HONEY-OCHRE WATERCOLOR WALLS & SHELVES
+  // =========================================================================
+  // Warm golden-amber & toasted-ochre walls framing the cool window!
+  function paintWarmSection(pts) {
+    watercolorFill(pts, ["#b68052", "#9e693e", "#c99662", "#875633"], {
+      passes: 4, alpha: 0.40, wobble: 3.5, blotches: 24, crayon: true, crayonCount: 90, crayonAngle: Math.PI * 0.5, crayonColor: "#754728"
+    });
+  }
+  paintWarmSection([[-10, -10], [1930, -10], [1930, 58], [-10, 58]]);
+  paintWarmSection([[-10, -10], [78, -10], [78, 1090], [-10, 1090]]);
+  paintWarmSection([[-10, 748], [1930, 748], [1930, 1090], [-10, 1090]]);
+  paintWarmSection([[1104, -10], [1930, -10], [1930, 1090], [1104, 1090]]);
+
+  // Warm ambient golden watercolor bloom spreading across right wall from pendant lamp!
+  drawWatercolorHalo(1140, 260, 440, 380, [[0, "rgba(255, 224, 148, 0.55)"], [0.55, "rgba(235, 178, 92, 0.25)"], [1, "rgba(235, 178, 92, 0)"]]);
+
+  // Hand-drawn rustic wooden window frame & mullions (organic warm sepia pencil + crayon wood grain)
+  const wFrameRects = [
+    [[412, 52], [430, 52], [430, 756], [412, 756]],
+    [[756, 52], [774, 52], [774, 756], [756, 756]],
+    [[68, 392], [1112, 392], [1112, 410], [68, 410]],
+    [[58, 44], [1124, 44], [1124, 66], [58, 66]],
+    [[58, 744], [1126, 744], [1126, 770], [58, 770]],
+    [[58, 44], [82, 44], [82, 770], [58, 770]],
+    [[1096, 44], [1124, 44], [1124, 770], [1096, 770]],
+  ];
+  for (const r of wFrameRects) {
+    watercolorFill(r, ["#6b452a", "#57361f", "#7f5434"], { passes: 3, alpha: 0.55, wobble: 2.0, blotches: 6 });
+    pencilOutline(r, "#3b2416", 2.8, true, 1.8);
+  }
+
+  // Back-right Tavern Shelves & Watercolor Bottles + Tiny Framed Landscape
+  const s1 = [[1372, 344], [1860, 344], [1860, 362], [1372, 362]];
+  watercolorFill(s1, ["#6e472b", "#593821"], { passes: 3, alpha: 0.6, wobble: 1.8 });
+  pencilOutline(s1, "#3a2417", 2.6, true, 1.6);
+  for (const b of [
+    { x: 1412, w: 34, h: 92, cols: ["#3b6858", "#50806e"] },
+    { x: 1460, w: 30, h: 76, cols: ["#c96b4b", "#b05336"] },
+    { x: 1508, w: 44, h: 84, cols: ["#d49a52", "#b87d38"] },
+    { x: 1570, w: 28, h: 90, cols: ["#34594c", "#487566"] },
+    { x: 1628, w: 48, h: 64, cols: ["#c95142", "#db6e5c"] },
+    { x: 1698, w: 32, h: 86, cols: ["#6e482e", "#8f6241"] },
+    { x: 1746, w: 36, h: 72, cols: ["#456e61", "#5a8778"] },
+  ]) {
+    const bPts = [[b.x, 344], [b.x, 344 - b.h + 18], [b.x + b.w * 0.34, 344 - b.h], [b.x + b.w * 0.34, 344 - b.h - 18], [b.x + b.w * 0.66, 344 - b.h - 18], [b.x + b.w * 0.66, 344 - b.h], [b.x + b.w, 344 - b.h + 18], [b.x + b.w, 344]];
+    watercolorFill(bPts, b.cols, { passes: 3, alpha: 0.48, wobble: 1.8, blotches: 5 });
+    pencilOutline(bPts, "#3e2b21", 2.4, true, 1.5);
+    watercolorFill([[b.x + 6, 344 - b.h * 0.56], [b.x + b.w - 6, 344 - b.h * 0.56], [b.x + b.w - 6, 344 - b.h * 0.36], [b.x + 6, 344 - b.h * 0.36]], ["#faf5e8"], { passes: 2, alpha: 0.72, wobble: 1, edgePool: false });
+  }
+  const s2 = [[1438, 528], [1856, 528], [1856, 546], [1438, 546]];
+  watercolorFill(s2, ["#6e472b", "#593821"], { passes: 3, alpha: 0.6, wobble: 1.8 });
+  pencilOutline(s2, "#3a2417", 2.6, true, 1.6);
+  for (let i = 0; i < 3; i++) {
+    const cp = [[1476 + i * 44, 494], [1508 + i * 44, 494], [1506 + i * 44, 528], [1478 + i * 44, 528]];
+    watercolorFill(cp, ["#f6efe0", "#e8dcc4"], { passes: 2, alpha: 0.72, wobble: 1.4 });
+    pencilOutline(cp, "#573f30", 2.2, true, 1.2);
+  }
+  const fr = [[1656, 410], [1790, 410], [1790, 518], [1656, 518]];
+  watercolorFill(fr, ["#69442a"], { passes: 2, alpha: 0.68, wobble: 1.6 });
+  watercolorFill([[1670, 424], [1776, 424], [1776, 504], [1670, 504]], ["#e3e8e6", "#d7cbb4"], { passes: 2, alpha: 0.8, wobble: 1.2 });
+  watercolorFill([[1672, 502], [1706, 460], [1736, 486], [1764, 454], [1774, 502]], ["#587a8c"], { passes: 2, alpha: 0.65, wobble: 1.8 });
+  pencilOutline(fr, "#3b2619", 2.8, true, 1.6);
+
+  // =========================================================================
+  // LAYER 3: BACKPACK & COBALT-BLUE GIBSON GUITAR (Watercolor & Crayon!)
+  // =========================================================================
+  const packPts = [[182, 738], [216, 694], [336, 694], [368, 750], [360, 924], [180, 924]];
+  watercolorFill(packPts, ["#b58352", "#9e6d3f", "#c99a69"], { passes: 4, alpha: 0.48, wobble: 3.0, crayon: true, crayonCount: 45, crayonColor: "#754c29" });
+  pencilOutline(packPts, "#4a301e", 3.2, true, 2.0);
+  pencilOutline([[202, 714], [342, 714], [336, 790], [206, 790]], "#4a301e", 2.4, true, 1.8);
+  watercolorFill([[232, 720], [248, 720], [248, 845], [232, 845]], ["#5c3b24"], { passes: 2, alpha: 0.65, wobble: 1.4 });
+  watercolorFill([[304, 720], [320, 720], [320, 845], [304, 845]], ["#5c3b24"], { passes: 2, alpha: 0.65, wobble: 1.4 });
+
+  // Iconic Cobalt-Blue Electric Guitar (matching the reference's soft mottled blue watercolor guitar!)
+  const gNeck = [[86, 500], [112, 494], [190, 768], [166, 774]];
+  watercolorFill(gNeck, ["#5c4132", "#473125"], { passes: 3, alpha: 0.62, wobble: 1.8 });
+  pencilOutline(gNeck, "#2e201a", 3.0, true, 1.6);
+  const gHead = [[64, 450], [108, 442], [116, 510], [82, 516]];
+  watercolorFill(gHead, ["#2e333a", "#3d4652"], { passes: 3, alpha: 0.68, wobble: 1.6 });
+  pencilOutline(gHead, "#202328", 3.0, true, 1.5);
+  const gBody = [[156, 768], [218, 756], [262, 796], [244, 844], [286, 906], [276, 982], [212, 1018], [138, 994], [116, 922], [148, 860], [128, 814]];
+  watercolorFill(gBody, ["#4e78a8", "#658ec0", "#3d6291"], { passes: 4, alpha: 0.48, wobble: 3.0, blotches: 16, crayon: true, crayonCount: 40, crayonColor: "#365882" });
+  pencilOutline(gBody, "#2b4261", 3.4, true, 2.0);
+  watercolorFill([[204, 804], [256, 842], [244, 904], [202, 888]], ["#f7f3ea"], { passes: 2, alpha: 0.78, wobble: 1.4 });
+  pencilOutline([[182, 862], [230, 862], [230, 876], [182, 876]], "#3c4b5c", 2.4, true, 1.0);
+  pencilOutline([[190, 904], [242, 904], [242, 918], [190, 918]], "#3c4b5c", 2.4, true, 1.0);
+  for (let s = -2; s <= 2; s++) {
+    ctx.strokeStyle = "rgba(250, 247, 240, 0.76)"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(96 + s * 3.2, 504); ctx.lineTo(214 + s * 5.2, 944); ctx.stroke();
+  }
+
+  // =========================================================================
+  // LAYER 4: REFERENCE-STYLE WATERCOLOR + CRAYON CHIBI CHARACTERS!
+  // Warm coral-rose skin outlines, starry amber-hazel eyes, mottled ink-wash hair!
+  // =========================================================================
+  function drawWatercolorStarryEye(ex, ey, r = 18, gazeX = 0) {
+    ctx.save();
+    ctx.fillStyle = "#362720"; ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2); ctx.fill();
+    const ig = ctx.createRadialGradient(ex + gazeX * 0.5, ey + r * 0.25, r * 0.1, ex + gazeX * 0.5, ey, r * 0.82);
+    ig.addColorStop(0, "#ebd39c");
+    ig.addColorStop(0.55, "#b89b6e");
+    ig.addColorStop(1, "#5e4934");
+    ctx.fillStyle = ig; ctx.beginPath(); ctx.arc(ex + gazeX * 0.5, ey + 1, r * 0.80, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(44, 32, 24, 0.72)"; ctx.beginPath(); ctx.arc(ex + gazeX, ey - 1, r * 0.32, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fffdf7";
+    ctx.beginPath(); ctx.arc(ex - r * 0.32 + gazeX * 0.4, ey - r * 0.30, r * 0.29, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex + r * 0.28 + gazeX * 0.4, ey + r * 0.24, r * 0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f2c97d";
+    ctx.beginPath(); ctx.arc(ex + r * 0.88, ey - r * 0.22, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex + r * 0.96, ey + r * 0.12, 2.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#2b1e18"; ctx.lineWidth = 3.8; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(ex, ey + 1, r * 1.05, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+    ctx.restore();
+  }
+
+  // --- CHARACTER A (LEFT): 赵英俊 (标志性蓬松爆炸头 + 暖棕色外套) ---
+  // Chair back
+  watercolorFill([[384, 648], [416, 648], [416, 884], [384, 884]], ["#5e3c25"], { passes: 3, alpha: 0.65, wobble: 1.8 });
+  pencilOutline([[384, 648], [416, 648], [416, 884], [384, 884]], "#342014", 2.8, true, 1.5);
+
+  // Warm brown jacket (mottled brown watercolor wash matching reference!)
+  const zhaoCoat = [[486, 600], [626, 586], [708, 616], [732, 796], [462, 796], [456, 676]];
+  watercolorFill(zhaoCoat, ["#63422f", "#7a533c", "#4e3324"], { passes: 4, alpha: 0.50, wobble: 3.0, blotches: 18, crayon: true, crayonCount: 55, crayonColor: "#422a1d" });
+  pencilOutline(zhaoCoat, "#2d1d14", 3.6, true, 2.0);
+  // Gesturing sleeve & cute chibi hand with soft coral-rose outline!
+  const zhaoArm = [[604, 650], [696, 634], [812, 698], [792, 742], [632, 720]];
+  watercolorFill(zhaoArm, ["#6e4b36", "#593b29", "#825b42"], { passes: 4, alpha: 0.52, wobble: 2.5, blotches: 10 });
+  pencilOutline(zhaoArm, "#2d1d14", 3.4, true, 1.8);
+  const zhaoHand = ellipsePts(822, 708, 28, 21, 18);
+  watercolorFill(zhaoHand, ["#fae0cf", "#f2c3ab"], { passes: 3, alpha: 0.65, wobble: 1.8, blotches: 4, edgePool: false });
+  pencilOutline(zhaoHand, "#c7786b", 3.2, true, 1.5);
+
+  // HUGE FLUFFY ROUNDED CLOUD WATERCOLOR AFRO (赵英俊标志性爆炸头 — soft convex puffs!)
+  const afroPts = [];
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    const lobe = 1 + 0.085 * Math.abs(Math.sin(a * 6.5));
+    afroPts.push([598 + Math.cos(a) * 144 * lobe, 404 + Math.sin(a) * 128 * lobe]);
+  }
+  watercolorFill(afroPts, ["#25282c", "#3a3f45", "#1c1f22", "#525860"], {
+    passes: 5, alpha: 0.44, wobble: 4.0, blotches: 32, crayon: true, crayonCount: 95, crayonColor: "#1b1d20"
+  });
+  // Organic mottled watercolor puddles inside afro (soft feathered gradients, never hard circles!)
+  ctx.save(); traceSmooth(afroPts, true); ctx.clip();
+  for (let i = 0; i < 20; i++) {
+    const cx = randRange(460, 735), cy = randRange(275, 515);
+    const cr = randRange(22, 52);
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, cr);
+    if (rand() < 0.55) { g.addColorStop(0, "rgba(18, 20, 24, 0.36)"); g.addColorStop(1, "rgba(18, 20, 24, 0)"); }
+    else { g.addColorStop(0, "rgba(130, 138, 144, 0.22)"); g.addColorStop(1, "rgba(130, 138, 144, 0)"); }
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  pencilOutline(afroPts, "#1c1e21", 3.8, true, 2.0);
+
+  // Cute Chibi Head for Zhao Yingjun (warm peach watercolor + rosy coral blush + coral-rose pencil contour!)
+  const zEar = ellipsePts(532, 514, 22, 22, 16);
+  watercolorFill(zEar, ["#f7d6c3", "#ebb8a4"], { passes: 3, alpha: 0.68, wobble: 1.5, edgePool: false });
+  pencilOutline(zEar, "#c7786b", 3.2, true, 1.4);
+  const zFace = ellipsePts(626, 502, 92, 82, 28);
+  watercolorFill(zFace, ["#fce4d4", "#f6cfb9", "#fae0cf"], { passes: 4, alpha: 0.62, wobble: 2.0, blotches: 8, edgePool: false });
+  // Soft watercolor peach-pink cheek blush
+  drawWatercolorHalo(584, 534, 28, 18, [[0, "rgba(232, 130, 122, 0.48)"], [1, "rgba(232, 130, 122, 0)"]]);
+  drawWatercolorHalo(678, 534, 24, 16, [[0, "rgba(232, 130, 122, 0.46)"], [1, "rgba(232, 130, 122, 0)"]]);
+  pencilOutline(zFace, "#c7786b", 3.4, true, 1.6);
+  // Curly afro bangs resting gently on forehead
+  for (const [bx, by, br] of [[564, 434, 29], [612, 422, 33], [662, 430, 29], [698, 452, 25]]) {
+    const bp = ellipsePts(bx, by, br, br * 0.82, 14);
+    watercolorFill(bp, ["#232629", "#3c4147"], { passes: 3, alpha: 0.56, wobble: 2.2, blotches: 4 });
+    pencilOutline(bp, "#1e2024", 2.8, true, 1.5);
+  }
+  drawWatercolorStarryEye(606, 504, 18, 4.5);
+  drawWatercolorStarryEye(664, 504, 18, 4.5);
+  pencilOutline([[590, 474], [604, 470], [618, 473]], "#2a201b", 4.0, false, 1.0);
+  pencilOutline([[648, 473], [662, 470], [676, 474]], "#2a201b", 4.0, false, 1.0);
+  // Cute rosy nose dot & warm open talking smile
+  ctx.fillStyle = "#de8a80"; ctx.beginPath(); ctx.ellipse(638, 524, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+  const zMouth = ellipsePts(636, 548, 15, 10, 14);
+  watercolorFill(zMouth, ["#e89084", "#d9776b"], { passes: 2, alpha: 0.72, wobble: 1.0, edgePool: false });
+  pencilOutline(zMouth, "#b85c52", 2.8, true, 1.0);
+
+  // --- CHARACTER B (RIGHT): 薛之谦 (2025 春晚红外套 + 白立领 + 细框眼镜 + 中分蓬松水墨黑发) ---
+  watercolorFill([[1544, 608], [1580, 608], [1580, 912], [1544, 912]], ["#5e3c25"], { passes: 3, alpha: 0.65, wobble: 1.8 });
+  pencilOutline([[1544, 608], [1580, 608], [1580, 912], [1544, 912]], "#342014", 2.8, true, 1.5);
+
+  // Iconic vermilion-crimson Spring Festival jacket in rich mottled red watercolor + dry crayon!
+  const xueCoat = [[1232, 616], [1344, 586], [1496, 612], [1528, 796], [1216, 796]];
+  watercolorFill(xueCoat, ["#cf3f34", "#e0584a", "#b52f27"], { passes: 4, alpha: 0.50, wobble: 3.0, blotches: 18, crayon: true, crayonCount: 65, crayonColor: "#9c2820" });
+  pencilOutline(xueCoat, "#7a1f1a", 3.5, true, 2.0);
+  // Crisp white mandarin-collar shirt front
+  const xShirt = [[1288, 586], [1352, 586], [1342, 760], [1280, 760]];
+  watercolorFill(xShirt, ["#fbf9f2", "#edeae0"], { passes: 3, alpha: 0.76, wobble: 1.5, edgePool: false });
+  pencilOutline(xShirt, "#7a746c", 2.4, true, 1.4);
+  watercolorFill([[1292, 572], [1348, 572], [1348, 594], [1292, 594]], ["#ffffff", "#f2efe6"], { passes: 2, alpha: 0.85, wobble: 1.2, edgePool: false });
+  pencilOutline([[1292, 572], [1348, 572], [1348, 594], [1292, 594]], "#7a746c", 2.4, true, 1.2);
+  for (const by of [632, 680, 728]) {
+    ctx.fillStyle = "#8a221d"; ctx.beginPath(); ctx.arc(1360, by, 6, 0, Math.PI * 2); ctx.fill();
+  }
+  // Red sleeve + crisp white cuff + hand near cup
+  const xArm = [[1376, 648], [1472, 664], [1344, 776], [1232, 768], [1240, 728], [1344, 712]];
+  watercolorFill(xArm, ["#d44438", "#bf342b", "#e36052"], { passes: 4, alpha: 0.52, wobble: 2.4, blotches: 10 });
+  pencilOutline(xArm, "#7a1f1a", 3.4, true, 1.8);
+  watercolorFill([[1228, 724], [1244, 724], [1244, 768], [1228, 768]], ["#ffffff"], { passes: 2, alpha: 0.88, wobble: 1.0, edgePool: false });
+  const xHand = ellipsePts(1210, 748, 26, 20, 18);
+  watercolorFill(xHand, ["#fae0cf", "#f2c3ab"], { passes: 3, alpha: 0.65, wobble: 1.8, edgePool: false });
+  pencilOutline(xHand, "#c7786b", 3.2, true, 1.5);
+
+  // Cute Chibi Head for Xue Zhiqian (matching the uploaded reference drawings!)
+  const xEarL = ellipsePts(1254, 514, 18, 20, 14);
+  watercolorFill(xEarL, ["#f7d6c3", "#ebb8a4"], { passes: 3, alpha: 0.68, wobble: 1.4, edgePool: false });
+  pencilOutline(xEarL, "#c7786b", 3.0, true, 1.3);
+  const xEarR = ellipsePts(1436, 514, 22, 22, 16);
+  watercolorFill(xEarR, ["#f7d6c3", "#ebb8a4"], { passes: 3, alpha: 0.68, wobble: 1.5, edgePool: false });
+  pencilOutline(xEarR, "#c7786b", 3.2, true, 1.4);
+
+  const xFace = ellipsePts(1344, 502, 92, 82, 28);
+  watercolorFill(xFace, ["#fce4d4", "#f6cfb9", "#fae0cf"], { passes: 4, alpha: 0.62, wobble: 2.0, blotches: 8, edgePool: false });
+  drawWatercolorHalo(1284, 534, 28, 18, [[0, "rgba(232, 130, 122, 0.50)"], [1, "rgba(232, 130, 122, 0)"]]);
+  drawWatercolorHalo(1390, 534, 28, 18, [[0, "rgba(232, 130, 122, 0.48)"], [1, "rgba(232, 130, 122, 0)"]]);
+  pencilOutline(xFace, "#c7786b", 3.4, true, 1.6);
+
+  drawWatercolorStarryEye(1296, 504, 18, -4.5);
+  drawWatercolorStarryEye(1364, 504, 18, -4.5);
+  // Iconic delicate thin-rimmed glasses (matching Xue reference!)
+  ctx.strokeStyle = "#362520"; ctx.lineWidth = 4.0; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(1296, 508, 29, 0.10, Math.PI - 0.10); ctx.stroke();
+  ctx.beginPath(); ctx.arc(1364, 508, 29, 0.10, Math.PI - 0.10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(1322, 504); ctx.lineTo(1338, 504); ctx.stroke();
+  // Soft eyebrows, rosy nose dot & warm gentle listening smile
+  pencilOutline([[1282, 474], [1296, 470], [1310, 475]], "#2a201b", 3.8, false, 1.0);
+  pencilOutline([[1350, 475], [1364, 470], [1378, 474]], "#2a201b", 3.8, false, 1.0);
+  ctx.fillStyle = "#de8a80"; ctx.beginPath(); ctx.ellipse(1330, 524, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+  pencilOutline([[1316, 548], [1330, 555], [1344, 548]], "#b85c52", 3.8, false, 1.0);
+
+  // Fluffy layered middle-parted mottled watercolor dark hair (薛之谦标志性中分蓬松水彩黑发!)
+  const xHair = [
+    [1224, 508], [1208, 456], [1214, 412], [1196, 404], [1228, 378],
+    [1264, 336], [1328, 318], [1346, 298], [1362, 320], [1416, 334],
+    [1464, 376], [1488, 396], [1468, 420], [1478, 464], [1454, 512],
+    [1426, 474], [1406, 444], [1374, 456], [1342, 412], [1316, 456], [1274, 448], [1252, 478]
+  ];
+  watercolorFill(xHair, ["#2c3032", "#474d4c", "#1f2224", "#6b7068"], {
+    passes: 5, alpha: 0.45, wobble: 3.4, blotches: 24, crayon: true, crayonCount: 80, crayonColor: "#1d2021"
+  });
+  // Soft feathered watercolor highlight washes inside hair (no hard round circles!)
+  ctx.save(); traceSmooth(xHair, true); ctx.clip();
+  for (const [hx, hy, hr] of [[1286, 376, 46], [1382, 366, 52], [1426, 414, 38], [1334, 388, 36]]) {
+    const g = ctx.createRadialGradient(hx, hy, 4, hx, hy, hr);
+    g.addColorStop(0, "rgba(195, 200, 188, 0.28)");
+    g.addColorStop(0.6, "rgba(170, 176, 166, 0.12)");
+    g.addColorStop(1, "rgba(170, 176, 166, 0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  pencilOutline(xHair, "#1e2021", 3.6, true, 1.8);
+
+  // =========================================================================
+  // LAYER 5: WARM WOODEN TABLE & STORYBOOK TABLETOP PROPS
+  // =========================================================================
+  const tablePts = [[368, 760], [1648, 760], [1872, 1090], [168, 1090]];
+  watercolorFill(tablePts, ["#b57c47", "#9c6434", "#c99259", "#855228"], {
+    passes: 4, alpha: 0.48, wobble: 3.5, blotches: 26, crayon: true, crayonCount: 150, crayonAngle: 0, crayonColor: "#6e421e"
+  });
+  // Warm golden pool of lamplight painted right onto tabletop!
+  drawWatercolorHalo(1036, 868, 480, 175, [[0, "rgba(255, 226, 148, 0.56)"], [0.58, "rgba(240, 186, 98, 0.24)"], [1, "rgba(240, 186, 98, 0)"]]);
+  pencilOutline([[368, 760], [1648, 760]], "#472c18", 3.8, false, 2.0);
+  pencilOutline([[280, 856], [1740, 856]], "rgba(68, 42, 22, 0.42)", 2.2, false, 2.0);
+  pencilOutline([[220, 964], [1800, 964]], "rgba(68, 42, 22, 0.42)", 2.2, false, 2.0);
+
+  function drawWatercolorBowl(bx, by) {
+    // Soft warm cast shadow on table
+    drawWatercolorHalo(bx + 6, by + 56, 84, 24, [[0, "rgba(74, 44, 20, 0.34)"], [1, "rgba(74, 44, 20, 0)"]]);
+    const bowlBody = ellipsePts(bx, by + 16, 84, 48, 24);
+    watercolorFill(bowlBody, ["#faf5e8", "#ece2cc", "#f5eedc"], { passes: 3, alpha: 0.68, wobble: 2.0, blotches: 5 });
+    pencilOutline(bowlBody, "#544032", 3.0, true, 1.6);
+    // Blue brushstroke band cleanly hugging inside bowl contour
+    ctx.strokeStyle = "rgba(72, 112, 134, 0.72)"; ctx.lineWidth = 5.5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.ellipse(bx, by + 18, 76, 20, 0, 0.16, Math.PI - 0.16); ctx.stroke();
+    // Golden broth & noodles
+    const broth = ellipsePts(bx, by - 4, 75, 23, 22);
+    watercolorFill(broth, ["#e8b35e", "#d6943c", "#f2ca7e"], { passes: 3, alpha: 0.66, wobble: 1.6, blotches: 5 });
+    pencilOutline(broth, "#7a5328", 2.2, true, 1.2);
+    for (let i = -2; i <= 2; i++) {
+      pencilOutline([[bx - 42, by - 4 + i * 4], [bx - 8, by - 10 + i * 3], [bx + 20, by + 4 + i * 2], [bx + 44, by - 5 + i * 3]], "#fce7aa", 3.4, false, 1.2);
+    }
+    for (let i = 0; i < 7; i++) {
+      ctx.fillStyle = "rgba(62, 114, 86, 0.82)";
+      ctx.beginPath(); ctx.arc(bx + randRange(-38, 38), by + randRange(-12, 6), 4.2, 0, Math.PI * 2); ctx.fill();
+    }
+    // Hand-drawn chopsticks
+    pencilOutline([[bx - 78, by - 18], [bx + 98, by + 2]], "#4a301d", 5.2, false, 1.4);
+    pencilOutline([[bx - 70, by - 32], [bx + 100, by - 6]], "#6b462b", 4.6, false, 1.4);
+  }
+  drawWatercolorBowl(776, 832);
+  drawWatercolorBowl(1312, 844);
+
+  // Stoneware wine pot & cups
+  drawWatercolorHalo(1042, 842, 54, 18, [[0, "rgba(74, 44, 20, 0.34)"], [1, "rgba(74, 44, 20, 0)"]]);
+  const potPts = [[1024, 728], [1056, 728], [1054, 764], [1080, 796], [1074, 838], [1006, 838], [1000, 796], [1026, 764]];
+  watercolorFill(potPts, ["#c96b48", "#ad5032", "#db845e"], { passes: 4, alpha: 0.54, wobble: 2.0, blotches: 8 });
+  pencilOutline(potPts, "#592b1c", 3.0, true, 1.5);
+  for (const [cx, cy] of [[940, 816], [1140, 808]]) {
+    const cup = [[cx - 20, cy - 8], [cx + 20, cy - 8], [cx + 18, cy + 26], [cx - 18, cy + 26]];
+    watercolorFill(cup, ["#faf4e6", "#e8dcc4"], { passes: 3, alpha: 0.72, wobble: 1.4 });
+    pencilOutline(cup, "#594333", 2.6, true, 1.2);
+    watercolorFill(ellipsePts(cx, cy - 8, 19, 7, 14), ["#e3a650"], { passes: 2, alpha: 0.75, wobble: 0.8, edgePool: false });
+  }
+
+  // Plate of peanuts
+  const plate = ellipsePts(1024, 912, 68, 24, 22);
+  watercolorFill(plate, ["#edf2f2", "#d8e2e4"], { passes: 3, alpha: 0.72, wobble: 1.8 });
+  pencilOutline(plate, "#57656b", 2.6, true, 1.4);
+  for (const [nx, ny] of [[1000, 908], [1018, 904], [1036, 912], [1012, 918], [1032, 904], [1048, 910]]) {
+    watercolorFill(ellipsePts(nx, ny, 10, 6, 10), ["#cf9151", "#b5763a"], { passes: 2, alpha: 0.75, wobble: 0.8, edgePool: false });
+  }
+
+  // Paper train ticket (iconic red stripe, zero text)
+  const tick = [[532, 896], [626, 882], [642, 928], [548, 942]];
+  watercolorFill(tick, ["#fcf8ee", "#efe7d5"], { passes: 3, alpha: 0.82, wobble: 1.5 });
+  pencilOutline(tick, "#6b5748", 2.4, true, 1.3);
+  crayonStroke(542, 912, 628, 899, "#c93d34", 7, 0.82);
+  crayonStroke(547, 924, 604, 915, "#4b6b7d", 3.5, 0.65);
+
+  // Warm mug near Xue Zhiqian's hand
+  const mug = [[1168, 728], [1208, 728], [1206, 774], [1170, 774]];
+  watercolorFill(mug, ["#faf4e6", "#eadfc9"], { passes: 3, alpha: 0.78, wobble: 1.4 });
+  pencilOutline(mug, "#5e4637", 2.6, true, 1.3);
+
+  // =========================================================================
+  // LAYER 6: SOFT WATERCOLOR STEAM, WARM PENDANT GLOW & ENAMEL LAMP
+  // =========================================================================
+  function drawWatercolorSteam(sx, sy, h) {
+    ctx.save();
+    for (let i = 0; i < 16; i++) {
+      const t = i / 16;
+      const px = sx + Math.sin(t * 5.2 + sx) * 16;
+      const py = sy - t * h;
+      const r = 16 + t * 14;
+      const g = ctx.createRadialGradient(px, py, 2, px, py, r);
+      g.addColorStop(0, `rgba(255, 252, 245, ${0.34 * (1 - t * 0.72)})`);
+      g.addColorStop(1, "rgba(255, 252, 245, 0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  drawWatercolorSteam(754, 800, 118); drawWatercolorSteam(798, 792, 92);
+  drawWatercolorSteam(1292, 812, 112); drawWatercolorSteam(1338, 804, 86);
+  drawWatercolorSteam(1188, 718, 60);
+
+  // Soft ambient warm golden radial glow (no hard trapezoid edges!)
+  ctx.save(); ctx.globalCompositeOperation = "screen";
+  const coneGrad = ctx.createRadialGradient(1056, 220, 30, 1056, 460, 680);
+  coneGrad.addColorStop(0, "rgba(255, 232, 162, 0.48)");
+  coneGrad.addColorStop(0.45, "rgba(240, 188, 102, 0.20)");
+  coneGrad.addColorStop(1, "rgba(240, 188, 102, 0)");
+  ctx.fillStyle = coneGrad; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  // Vintage enamel pendant lamp
+  pencilOutline([[1056, 0], [1056, 112]], "#2a1f1a", 5.0, false, 1.4);
+  watercolorFill([[1042, 98], [1070, 98], [1070, 120], [1042, 120]], ["#a87448"], { passes: 2, alpha: 0.75, wobble: 1.2 });
+  drawWatercolorHalo(1056, 174, 72, 42, [[0, "rgba(255, 248, 214, 0.92)"], [0.55, "rgba(248, 212, 128, 0.45)"], [1, "rgba(248, 212, 128, 0)"]]);
+  const shade = [[952, 168], [1002, 118], [1110, 118], [1160, 168]];
+  watercolorFill(shade, ["#2f574b", "#457365", "#244239"], { passes: 4, alpha: 0.58, wobble: 2.2, blotches: 8 });
+  pencilOutline(shade, "#1e332c", 3.4, true, 1.6);
+
+  // =========================================================================
+  // LAYER 7: GLOBAL COLD-PRESS WATERCOLOR PAPER TOOTH MULTIPLY PASS
+  // (Makes every watercolor wash & crayon stroke physically absorb into the textured paper!)
+  // =========================================================================
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = paperPat;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  // Gentle warm storybook vignette
+  const vig = ctx.createRadialGradient(W * 0.52, H * 0.48, W * 0.36, W * 0.5, H * 0.5, W * 0.72);
+  vig.addColorStop(0, "rgba(0,0,0,0)");
+  vig.addColorStop(1, "rgba(48, 32, 18, 0.18)");
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+})();
+</script>
+</body>
+</html>

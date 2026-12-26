@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>方的言 - 样图② 纸艺拼贴绘本 (1920x1080)</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 1920px; height: 1080px;
+    overflow: hidden; background: #2c2017;
+  }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const W = 1920, H = 1080;
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+
+  let seed = 884819;
+  function rand() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function randRange(a, b) { return a + rand() * (b - a); }
+
+  function makePaperPattern(baseHex, opts = {}) {
+    const pw = opts.size || 256, ph = opts.size || 256;
+    const pc = document.createElement("canvas");
+    pc.width = pw; pc.height = ph;
+    const pctx = pc.getContext("2d");
+    pctx.fillStyle = baseHex;
+    pctx.fillRect(0, 0, pw, ph);
+
+    const img = pctx.getImageData(0, 0, pw, ph);
+    const d = img.data;
+    const grainAmt = opts.grain ?? 16;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (rand() - 0.5) * grainAmt * 2;
+      d[i]     = Math.max(0, Math.min(255, d[i] + n));
+      d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n * 0.95));
+      d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.85));
+    }
+    pctx.putImageData(img, 0, 0);
+
+    const fibers = opts.fibers ?? 90;
+    for (let i = 0; i < fibers; i++) {
+      pctx.strokeStyle = rand() < 0.5
+        ? `rgba(70, 48, 28, ${randRange(0.05, 0.14)})`
+        : `rgba(255, 248, 232, ${randRange(0.06, 0.15)})`;
+      pctx.lineWidth = randRange(0.6, 1.5);
+      const fx = rand() * pw, fy = rand() * ph;
+      const ang = rand() * Math.PI * 2, len = randRange(4, 16);
+      pctx.beginPath();
+      pctx.moveTo(fx, fy);
+      pctx.quadraticCurveTo(fx + Math.cos(ang + 0.4) * len * 0.5, fy + Math.sin(ang + 0.4) * len * 0.5, fx + Math.cos(ang) * len, fy + Math.sin(ang) * len);
+      pctx.stroke();
+    }
+
+    if (opts.newsprint) {
+      for (let col = 0; col < 3; col++) {
+        const cx = 12 + col * 82;
+        pctx.fillStyle = "rgba(42, 48, 52, 0.08)";
+        pctx.fillRect(cx - 5, 0, 1, ph);
+        for (let y = 10; y < ph - 8; y += 7) {
+          if (rand() < 0.12) continue;
+          pctx.fillStyle = `rgba(38, 44, 50, ${randRange(0.055, 0.11)})`;
+          pctx.fillRect(cx, y, randRange(36, 70), 2.2);
+          if (rand() < 0.35) pctx.fillRect(cx + randRange(0, 10), y + 3, randRange(12, 34), 1.3);
+        }
+      }
+    }
+    if (opts.woodGrain) {
+      for (let y = 0; y < ph; y += 6) {
+        pctx.strokeStyle = `rgba(45, 26, 14, ${randRange(0.06, 0.16)})`;
+        pctx.lineWidth = randRange(0.8, 2.2);
+        pctx.beginPath();
+        pctx.moveTo(0, y);
+        pctx.bezierCurveTo(pw * 0.33, y + randRange(-2, 2), pw * 0.66, y + randRange(-2, 2), pw, y);
+        pctx.stroke();
+      }
+    }
+    if (opts.mottle) {
+      for (let i = 0; i < 45; i++) {
+        pctx.fillStyle = rand() < 0.5 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.12)";
+        pctx.beginPath();
+        pctx.arc(rand() * pw, rand() * ph, randRange(10, 32), 0, Math.PI * 2);
+        pctx.fill();
+      }
+    }
+    if (opts.wool) {
+      pctx.strokeStyle = opts.woolColor || "rgba(95, 22, 18, 0.16)";
+      pctx.lineWidth = 1.8;
+      for (let i = -ph; i < pw + ph; i += 8) {
+        pctx.beginPath(); pctx.moveTo(i, 0); pctx.lineTo(i + ph, ph); pctx.stroke();
+        pctx.beginPath(); pctx.moveTo(i + ph, 0); pctx.lineTo(i, ph); pctx.stroke();
+      }
+    }
+    return ctx.createPattern(pc, "repeat");
+  }
+
+  const P_KRAFT_WALL   = makePaperPattern("#8c6240", { grain: 20, fibers: 160, newsprint: true });
+  const P_KRAFT_DARK   = makePaperPattern("#5a3b25", { grain: 18, fibers: 130, woodGrain: true });
+  const P_WOOD_TABLE   = makePaperPattern("#9c683d", { grain: 18, fibers: 120, woodGrain: true });
+  const P_NEWS_SKY_TOP = makePaperPattern("#4d6b7c", { grain: 16, fibers: 90, newsprint: true });
+  const P_NEWS_SKY_MID = makePaperPattern("#7999a9", { grain: 15, fibers: 90, newsprint: true });
+  const P_NEWS_SKY_HOR = makePaperPattern("#c8bda9", { grain: 16, fibers: 110, newsprint: true });
+  const P_SNOW_PAPER   = makePaperPattern("#dce4e7", { grain: 14, fibers: 80 });
+  const P_TRAIN_GREEN  = makePaperPattern("#2f5348", { grain: 16, fibers: 80 });
+  const P_CANOPY_SLATE = makePaperPattern("#334754", { grain: 16, fibers: 70 });
+  const P_ZHAO_BROWN   = makePaperPattern("#5b4031", { grain: 18, fibers: 120, mottle: true });
+  const P_XUE_RED      = makePaperPattern("#c93d34", { grain: 16, fibers: 90, wool: true, woolColor: "rgba(105,20,16,0.16)" });
+  const P_WHITE_SHIRT  = makePaperPattern("#f7f4ec", { grain: 8, fibers: 40 });
+  const P_HAIR_AFRO    = makePaperPattern("#232528", { grain: 16, fibers: 80, mottle: true });
+  const P_HAIR_XUE     = makePaperPattern("#2a2d2e", { grain: 16, fibers: 80, mottle: true });
+  const P_SKIN_PAPER   = makePaperPattern("#f2cab2", { grain: 10, fibers: 45 });
+  const P_COBALT_GUITAR= makePaperPattern("#446e9e", { grain: 15, fibers: 80, mottle: true });
+  const P_PACK_KRAFT   = makePaperPattern("#a87748", { grain: 20, fibers: 140 });
+  const P_CREAM_CERAMIC= makePaperPattern("#f4ecdc", { grain: 10, fibers: 50 });
+  const P_CLAY_POT     = makePaperPattern("#b85d3d", { grain: 16, fibers: 70 });
+  const P_LAMP_GREEN   = makePaperPattern("#2d5247", { grain: 14, fibers: 60 });
+  const P_TISSUE_WARM  = makePaperPattern("#f6d38b", { grain: 12, fibers: 60 });
+
+  function jitterPolygon(pts, step = 16, roughness = 2.6, closed = true) {
+    const out = [];
+    const n = pts.length;
+    const count = closed ? n : n - 1;
+    for (let i = 0; i < count; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const dist = Math.hypot(dx, dy);
+      const segs = Math.max(1, Math.round(dist / step));
+      const nx = -dy / (dist || 1), ny = dx / (dist || 1);
+      for (let s = 0; s < segs; s++) {
+        const t = s / segs;
+        const j = (s === 0) ? 0 : (rand() - 0.5) * 2 * roughness;
+        out.push([a[0] + dx * t + nx * j, a[1] + dy * t + ny * j]);
+      }
+    }
+    if (!closed) out.push(pts[n - 1]);
+    return out;
+  }
+  function ellipsePts(cx, cy, rx, ry, steps = 28) {
+    const pts = [];
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      pts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
+    }
+    return pts;
+  }
+  function rectPts(x, y, w, h) { return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]; }
+  function tracePoly(pts) {
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+  }
+
+  function drawPaperCutout(rawPts, fillStyle, opts = {}) {
+    const step = opts.step ?? 14;
+    const rough = opts.rough ?? 2.8;
+    const borderW = opts.borderW ?? 7;
+    const borderColor = opts.borderColor ?? "#f6f2e8";
+    const shBlur = opts.shadowBlur ?? 18;
+    const shX = opts.shadowX ?? 6;
+    const shY = opts.shadowY ?? 10;
+    const shAlpha = opts.shadowAlpha ?? 0.34;
+    const torn = opts.torn ?? false;
+    const pts = jitterPolygon(rawPts, step, rough, true);
+
+    ctx.save();
+    if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+    if (borderW > 0) {
+      ctx.save();
+      ctx.shadowColor = `rgba(28, 18, 11, ${shAlpha})`;
+      ctx.shadowBlur = shBlur; ctx.shadowOffsetX = shX; ctx.shadowOffsetY = shY;
+      const edgePts = torn ? jitterPolygon(pts, 7, rough * 1.15, true) : pts;
+      tracePoly(edgePts);
+      ctx.lineJoin = "round"; ctx.lineWidth = borderW * 2;
+      ctx.strokeStyle = borderColor; ctx.stroke();
+      ctx.fillStyle = borderColor; ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.shadowColor = `rgba(28, 18, 11, ${shAlpha})`;
+      ctx.shadowBlur = shBlur; ctx.shadowOffsetX = shX; ctx.shadowOffsetY = shY;
+    }
+    tracePoly(pts);
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+    if (opts.overlay) {
+      ctx.save(); tracePoly(pts); ctx.clip();
+      ctx.fillStyle = opts.overlay; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    if (opts.edgeLine) {
+      tracePoly(pts); ctx.strokeStyle = opts.edgeLine; ctx.lineWidth = opts.edgeLineW ?? 2.2; ctx.stroke();
+    }
+    ctx.restore();
+    return pts;
+  }
+
+  // =========================================================================
+  // LAYER 0 & 1: BASE KRAFT BOARD + COOL TWILIGHT STATION OUTSIDE WINDOW
+  // =========================================================================
+  ctx.fillStyle = P_KRAFT_WALL;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(68, 48, 1052, 712); ctx.clip();
+  ctx.fillStyle = P_NEWS_SKY_TOP;
+  ctx.fillRect(68, 48, 1052, 712);
+
+  drawPaperCutout([[55, 220], [340, 206], [710, 228], [1135, 205], [1135, 765], [55, 765]], P_NEWS_SKY_MID, { torn: true, rough: 4.5, borderW: 5, borderColor: "#e1e8eb", shadowBlur: 14, shadowY: -4, shadowX: 0, shadowAlpha: 0.25 });
+  drawPaperCutout([[55, 420], [380, 405], [760, 424], [1135, 402], [1135, 765], [55, 765]], P_NEWS_SKY_HOR, { torn: true, rough: 5.0, borderW: 6, borderColor: "#f0eae0", shadowBlur: 12, shadowY: -3, shadowX: 0, shadowAlpha: 0.22 });
+  drawPaperCutout(ellipsePts(290, 215, 130, 24, 24), "#a1b6c0", { torn: true, rough: 4, borderW: 4, borderColor: "#ebf0f2", shadowBlur: 10, shadowY: 6, shadowAlpha: 0.18 });
+  drawPaperCutout(ellipsePts(840, 175, 155, 22, 24), "#8fa7b3", { torn: true, rough: 4, borderW: 4, borderColor: "#e2e9ec", shadowBlur: 10, shadowY: 6, shadowAlpha: 0.18 });
+
+  // Distant winter town skyline
+  const townPts = [
+    [60, 560], [60, 445], [140, 445], [140, 468], [210, 468], [210, 418], [278, 418],
+    [278, 474], [380, 474], [380, 442], [462, 442], [462, 466], [565, 466], [565, 426],
+    [640, 426], [640, 458], [740, 458], [740, 434], [835, 434], [835, 462], [955, 462],
+    [955, 418], [1055, 418], [1055, 450], [1130, 450], [1130, 560]
+  ];
+  drawPaperCutout(townPts, P_CANOPY_SLATE, { step: 22, rough: 2.2, borderW: 3.5, borderColor: "#d3dce0", shadowBlur: 14, shadowY: 6, shadowAlpha: 0.28 });
+  for (let i = 0; i < 24; i++) {
+    ctx.fillStyle = rand() < 0.5 ? "#f2c97d" : "#e3a657";
+    ctx.fillRect(randRange(95, 1085), randRange(440, 495), 7, 10);
+  }
+  drawPaperCutout(rectPts(296, 368, 48, 42), "#273742", { rough: 1.8, borderW: 2.5, borderColor: "#dce4e7", shadowBlur: 8 });
+  drawPaperCutout([[286, 368], [320, 342], [354, 368]], "#273742", { rough: 1.8, borderW: 2.5, borderColor: "#dce4e7", shadowBlur: 8 });
+  ctx.strokeStyle = "#24333d"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(304, 410); ctx.lineTo(296, 475); ctx.moveTo(336, 410); ctx.lineTo(344, 475); ctx.moveTo(320, 410); ctx.lineTo(320, 475); ctx.stroke();
+
+  // Utility poles & wires
+  ctx.strokeStyle = "#2c3d48"; ctx.lineWidth = 5;
+  for (const px of [175, 525, 885]) {
+    ctx.beginPath(); ctx.moveTo(px, 276); ctx.lineTo(px, 520); ctx.stroke();
+    ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px - 22, 294); ctx.lineTo(px + 22, 294); ctx.moveTo(px - 18, 314); ctx.lineTo(px + 18, 314); ctx.stroke(); ctx.lineWidth = 5;
+  }
+  ctx.strokeStyle = "rgba(44, 61, 72, 0.72)"; ctx.lineWidth = 2;
+  for (const wy of [294, 314]) {
+    ctx.beginPath(); ctx.moveTo(60, wy + 8);
+    ctx.quadraticCurveTo(118, wy + 22, 175, wy); ctx.quadraticCurveTo(350, wy + 34, 525, wy);
+    ctx.quadraticCurveTo(705, wy + 34, 885, wy); ctx.quadraticCurveTo(1005, wy + 24, 1130, wy + 6); ctx.stroke();
+  }
+
+  // Green-skin train
+  drawPaperCutout(rectPts(62, 488, 1065, 118), P_TRAIN_GREEN, { step: 26, rough: 2.4, borderW: 5, borderColor: "#ebe6da", shadowBlur: 18, shadowY: 10, shadowAlpha: 0.36 });
+  drawPaperCutout(rectPts(62, 554, 1065, 12), "#dfd1b4", { step: 30, rough: 1.5, borderW: 0, shadowBlur: 4, shadowY: 2, shadowAlpha: 0.2 });
+  drawPaperCutout(rectPts(62, 478, 1065, 16), P_SNOW_PAPER, { torn: true, rough: 2.6, borderW: 2, borderColor: "#f7f5f0", shadowBlur: 8, shadowY: 4, shadowAlpha: 0.22 });
+  for (const gx of [386, 786]) { ctx.fillStyle = "#1a2328"; ctx.fillRect(gx, 480, 14, 128); }
+  const tWins = [104, 160, 216, 272, 328, 424, 480, 536, 592, 648, 704, 824, 880, 936, 992, 1048];
+  for (const wx of tWins) {
+    drawPaperCutout(rectPts(wx, 508, 38, 34), "#f0be6b", { rough: 1.2, borderW: 3, borderColor: "#24333d", shadowBlur: 6, shadowY: 2, shadowAlpha: 0.25 });
+    ctx.fillStyle = "rgba(255, 245, 215, 0.45)"; ctx.fillRect(wx + 3, 511, 32, 12);
+    if (rand() < 0.48) { ctx.fillStyle = "#4d3527"; ctx.beginPath(); ctx.arc(wx + 19, 528, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(wx + 11, 534, 16, 8); }
+  }
+
+  // Snowy platform & warm glow
+  drawPaperCutout([[55, 606], [1135, 606], [1135, 765], [55, 765]], P_SNOW_PAPER, { torn: true, rough: 3.5, borderW: 4, borderColor: "#f3f1eb", shadowBlur: 12, shadowY: -4, shadowAlpha: 0.2 });
+  drawPaperCutout(rectPts(60, 618, 1070, 9), "#d6b98b", { rough: 1.2, borderW: 0, shadowBlur: 3, shadowY: 2, shadowAlpha: 0.18 });
+  for (const wx of tWins) { ctx.fillStyle = "rgba(240, 194, 114, 0.22)"; ctx.fillRect(wx - 4, 628, 46, 38); }
+
+  // Station Canopy & Platform Lamp
+  drawPaperCutout([[55, 100], [790, 168], [790, 198], [55, 146]], P_CANOPY_SLATE, { step: 28, rough: 2.2, borderW: 5, borderColor: "#e8edf0", shadowBlur: 20, shadowY: 12, shadowAlpha: 0.36 });
+  drawPaperCutout(rectPts(214, 152, 18, 560), "#2b3c47", { rough: 1.6, borderW: 3, borderColor: "#dce4e7", shadowBlur: 12, shadowX: 6, shadowAlpha: 0.3 });
+  ctx.strokeStyle = "#25343e"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(336, 162); ctx.lineTo(336, 204); ctx.stroke();
+  const pGrad = ctx.createRadialGradient(336, 214, 8, 336, 214, 110);
+  pGrad.addColorStop(0, "rgba(255, 240, 196, 0.72)"); pGrad.addColorStop(0.45, "rgba(232, 196, 134, 0.28)"); pGrad.addColorStop(1, "rgba(232, 196, 134, 0)");
+  ctx.fillStyle = pGrad; ctx.beginPath(); ctx.arc(336, 214, 110, 0, Math.PI * 2); ctx.fill();
+  drawPaperCutout([[310, 212], [324, 198], [348, 198], [362, 212]], "#273844", { rough: 1.4, borderW: 2.5, borderColor: "#eef2f4", shadowBlur: 8 });
+  ctx.fillStyle = "#fff3d1"; ctx.beginPath(); ctx.arc(336, 215, 7, 0, Math.PI * 2); ctx.fill();
+
+  for (let i = 0; i < 62; i++) {
+    ctx.fillStyle = rand() < 0.7 ? "rgba(248, 246, 240, 0.9)" : "rgba(218, 229, 234, 0.85)";
+    ctx.beginPath(); ctx.arc(randRange(82, 1095), randRange(66, 710), randRange(2.2, 5.2), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // =========================================================================
+  // LAYER 2: WARM RUSTIC TAVERN WALLS, WINDOW FRAME & SHELVES
+  // =========================================================================
+  drawPaperCutout(rectPts(-20, -20, 1960, 76), P_KRAFT_WALL, { rough: 2.5, borderW: 0, shadowBlur: 22, shadowY: 10, shadowAlpha: 0.38 });
+  drawPaperCutout(rectPts(-20, -20, 96, 1120), P_KRAFT_WALL, { rough: 2.5, borderW: 0, shadowBlur: 22, shadowX: 10, shadowAlpha: 0.38 });
+  drawPaperCutout(rectPts(-20, 748, 1960, 360), P_KRAFT_DARK, { rough: 2.5, borderW: 0, shadowBlur: 18, shadowY: -6, shadowAlpha: 0.32 });
+  drawPaperCutout(rectPts(1098, -20, 845, 1120), P_KRAFT_WALL, {
+    rough: 2.5, borderW: 5, borderColor: "#e6d8c3", shadowBlur: 26, shadowX: -10, shadowAlpha: 0.42,
+    overlay: (() => {
+      const g = ctx.createRadialGradient(1080, 190, 40, 1280, 320, 760);
+      g.addColorStop(0, "rgba(255, 214, 130, 0.42)"); g.addColorStop(0.55, "rgba(180, 108, 48, 0.14)"); g.addColorStop(1, "rgba(42, 24, 14, 0.48)");
+      return g;
+    })()
+  });
+
+  for (const m of [rectPts(412, 52, 18, 704), rectPts(756, 52, 18, 704), rectPts(68, 392, 1044, 18), rectPts(56, 44, 1068, 22), rectPts(56, 744, 1072, 26), rectPts(56, 44, 24, 724), rectPts(1092, 44, 28, 724)]) {
+    drawPaperCutout(m, P_KRAFT_DARK, { step: 28, rough: 1.8, borderW: 3, borderColor: "#e7dac6", shadowBlur: 14, shadowX: 5, shadowY: 7, shadowAlpha: 0.35 });
+  }
+
+  // Shelves & bottles
+  drawPaperCutout(rectPts(1370, 344, 490, 18), P_KRAFT_DARK, { rough: 2, borderW: 4, borderColor: "#efe7d9", shadowBlur: 16, shadowY: 10 });
+  for (const b of [
+    { x: 1412, w: 34, h: 92, fill: P_TRAIN_GREEN }, { x: 1460, w: 30, h: 76, fill: P_CLAY_POT },
+    { x: 1508, w: 44, h: 84, fill: P_PACK_KRAFT },  { x: 1570, w: 28, h: 90, fill: P_LAMP_GREEN },
+    { x: 1628, w: 48, h: 64, fill: P_XUE_RED },     { x: 1698, w: 32, h: 86, fill: P_KRAFT_DARK },
+    { x: 1746, w: 36, h: 72, fill: P_TRAIN_GREEN },
+  ]) {
+    const bPts = [[b.x, 344], [b.x, 344 - b.h + 18], [b.x + b.w * 0.34, 344 - b.h], [b.x + b.w * 0.34, 344 - b.h - 18], [b.x + b.w * 0.66, 344 - b.h - 18], [b.x + b.w * 0.66, 344 - b.h], [b.x + b.w, 344 - b.h + 18], [b.x + b.w, 344]];
+    drawPaperCutout(bPts, b.fill, { rough: 1.8, borderW: 4.5, borderColor: "#f5f0e6", shadowBlur: 12, shadowX: 5, shadowY: 7 });
+    drawPaperCutout(rectPts(b.x + 6, 344 - b.h * 0.56, b.w - 12, 15), "#f3ebd9", { rough: 1, borderW: 0, shadowBlur: 2, shadowY: 1, shadowAlpha: 0.2 });
+  }
+  drawPaperCutout(rectPts(1438, 528, 418, 18), P_KRAFT_DARK, { rough: 2, borderW: 4, borderColor: "#efe7d9", shadowBlur: 16, shadowY: 10 });
+  for (let i = 0; i < 3; i++) drawPaperCutout(rectPts(1476 + i * 44, 494, 32, 34), P_CREAM_CERAMIC, { rough: 1.5, borderW: 3.5, borderColor: "#faf6ee", shadowBlur: 8, shadowY: 4 });
+  drawPaperCutout(rectPts(1656, 410, 134, 108), P_KRAFT_DARK, { rough: 2, borderW: 5, borderColor: "#f6f1e6", shadowBlur: 14, shadowX: 5, shadowY: 8 });
+  drawPaperCutout(rectPts(1670, 424, 106, 80), P_NEWS_SKY_HOR, { rough: 1.5, borderW: 0, shadowBlur: 0 });
+  drawPaperCutout([[1672, 502], [1706, 460], [1736, 486], [1764, 454], [1774, 502]], P_NEWS_SKY_TOP, { rough: 2, borderW: 2, borderColor: "#f3efe6", shadowBlur: 4 });
+
+  // =========================================================================
+  // LAYER 3: BACKPACK & COBALT-BLUE GIBSON GUITAR (致敬吉他)
+  // =========================================================================
+  drawPaperCutout([[182, 738], [216, 694], [336, 694], [368, 750], [360, 924], [180, 924]], P_PACK_KRAFT, { step: 18, rough: 3.2, borderW: 6, borderColor: "#f6f1e7", shadowBlur: 20, shadowX: 8, shadowY: 10, shadowAlpha: 0.36 });
+  drawPaperCutout([[200, 712], [344, 712], [336, 792], [206, 792]], P_WOOD_TABLE, { rough: 2.5, borderW: 4, borderColor: "#f5efe3", shadowBlur: 10, shadowY: 6 });
+  drawPaperCutout(rectPts(232, 720, 16, 132), P_KRAFT_DARK, { rough: 1.4, borderW: 2.5, borderColor: "#f3ece0", shadowBlur: 6 });
+  drawPaperCutout(rectPts(304, 720, 16, 132), P_KRAFT_DARK, { rough: 1.4, borderW: 2.5, borderColor: "#f3ece0", shadowBlur: 6 });
+
+  drawPaperCutout([[86, 500], [112, 494], [190, 768], [166, 774]], P_KRAFT_DARK, { rough: 2, borderW: 4.5, borderColor: "#f7f3ea", shadowBlur: 16, shadowX: 8, shadowY: 10 });
+  drawPaperCutout([[64, 450], [108, 442], [116, 510], [82, 516]], P_HAIR_AFRO, { rough: 1.8, borderW: 4, borderColor: "#f7f3ea", shadowBlur: 12 });
+  drawPaperCutout([[156, 768], [218, 756], [262, 796], [244, 844], [286, 906], [276, 982], [212, 1018], [138, 994], [116, 922], [148, 860], [128, 814]], P_COBALT_GUITAR, { step: 16, rough: 2.8, borderW: 7, borderColor: "#f8f4eb", shadowBlur: 22, shadowX: 10, shadowY: 12, shadowAlpha: 0.42 });
+  drawPaperCutout([[204, 804], [256, 842], [244, 904], [202, 888]], P_CREAM_CERAMIC, { rough: 1.8, borderW: 2, borderColor: "#fbf8f2", shadowBlur: 5 });
+  drawPaperCutout(rectPts(182, 862, 48, 14), "#d3dce0", { rough: 1, borderW: 2, borderColor: "#f8f6f0", shadowBlur: 4 });
+  drawPaperCutout(rectPts(190, 904, 52, 14), "#d3dce0", { rough: 1, borderW: 2, borderColor: "#f8f6f0", shadowBlur: 4 });
+  ctx.strokeStyle = "rgba(245, 240, 228, 0.72)"; ctx.lineWidth = 1.6;
+  for (let s = -2; s <= 2; s++) { ctx.beginPath(); ctx.moveTo(96 + s * 3.2, 504); ctx.lineTo(214 + s * 5.2, 944); ctx.stroke(); }
+
+  // =========================================================================
+  // LAYER 4: REFERENCE CHARACTERS IN LAYERED PAPER-CRAFT STORYBOOK PROPORTIONS!
+  // Left: 赵英俊 (蓬松爆炸头 + 棕色外套)  |  Right: 薛之谦 (中分黑发 + 细框眼镜 + 春晚红外套白立领)
+  // =========================================================================
+
+  // Helper: Draw expressive paper-craft starry storybook eyes with gaze offset
+  function drawStorybookEye(ex, ey, r = 17, gazeX = 0) {
+    ctx.save();
+    ctx.fillStyle = "#2b2019"; ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#7a5b3e"; ctx.beginPath(); ctx.arc(ex + gazeX * 0.5, ey + 1, r * 0.78, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#d9b578"; ctx.beginPath(); ctx.arc(ex + gazeX * 0.7, ey + r * 0.24, r * 0.56, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#261b14"; ctx.beginPath(); ctx.arc(ex + gazeX, ey - 1, r * 0.33, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fffcf5"; ctx.beginPath(); ctx.arc(ex - r * 0.32 + gazeX * 0.4, ey - r * 0.32, r * 0.26, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex + r * 0.30 + gazeX * 0.4, ey + r * 0.22, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // --- CHARACTER A (LEFT): 赵英俊 (潇洒哥) ---
+  drawPaperCutout(rectPts(384, 648, 32, 236), P_KRAFT_DARK, { rough: 2, borderW: 4, borderColor: "#efe7d9", shadowBlur: 14 });
+  // Warm brown jacket cutout
+  drawPaperCutout([[486, 600], [626, 586], [708, 616], [732, 796], [462, 796], [456, 676]], P_ZHAO_BROWN, { step: 16, rough: 2.8, borderW: 7, borderColor: "#f8f4eb", shadowBlur: 20, shadowX: 8, shadowY: 12, shadowAlpha: 0.38 });
+  // Gesturing sleeve & chibi hand
+  drawPaperCutout([[604, 650], [696, 634], [812, 698], [792, 742], [632, 720]], P_ZHAO_BROWN, { rough: 2.4, borderW: 6, borderColor: "#f9f5ec", shadowBlur: 16, shadowX: 6, shadowY: 8 });
+  drawPaperCutout(ellipsePts(822, 708, 28, 21, 18), P_SKIN_PAPER, { rough: 2, borderW: 5, borderColor: "#faf6ee", shadowBlur: 10, shadowY: 6, edgeLine: "#c47a6c", edgeLineW: 2.5 });
+
+  // Layered fluffy rounded cloud afro paper cutout (true convex round puffs, never spiky!)
+  const afroContour = [];
+  const afroCenter = [598, 404];
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    const lobe = 1 + 0.085 * Math.abs(Math.sin(a * 6.5));
+    const rx = 144 * lobe, ry = 128 * lobe;
+    afroContour.push([afroCenter[0] + Math.cos(a) * rx, afroCenter[1] + Math.sin(a) * ry]);
+  }
+  drawPaperCutout(afroContour, P_HAIR_AFRO, { step: 14, rough: 2.6, borderW: 7.5, borderColor: "#f9f5ec", shadowBlur: 24, shadowX: 8, shadowY: 12, shadowAlpha: 0.42 });
+  // Inner curly paper-cut accent tufts for dimensional afro depth
+  for (const [cx, cy, cr] of [[530, 342, 34], [614, 316, 38], [678, 366, 32], [504, 424, 30]]) {
+    drawPaperCutout(ellipsePts(cx, cy, cr, cr * 0.85, 16), "#33373b", { rough: 2.4, borderW: 0, shadowBlur: 8, shadowY: 4, shadowAlpha: 0.25, alpha: 0.55 });
+  }
+
+  // Round chibi face cutout for Zhao Yingjun
+  drawPaperCutout(ellipsePts(532, 514, 22, 22, 16), P_SKIN_PAPER, { rough: 1.6, borderW: 4, borderColor: "#faf6ee", shadowBlur: 8, edgeLine: "#c47a6c", edgeLineW: 2.5 });
+  drawPaperCutout(ellipsePts(626, 502, 92, 82, 28), P_SKIN_PAPER, { rough: 2.0, borderW: 6.5, borderColor: "#fbf8f0", shadowBlur: 18, shadowX: 6, shadowY: 10, edgeLine: "#c47a6c", edgeLineW: 3 });
+  // Curly front bangs overlapping top of forehead (seamless dark puffs without busy white rings)
+  for (const [bx, by, br] of [[564, 434, 28], [612, 422, 32], [662, 430, 28], [698, 452, 24]]) {
+    drawPaperCutout(ellipsePts(bx, by, br, br * 0.82, 14), P_HAIR_AFRO, { rough: 2.2, borderW: 0, shadowBlur: 6, shadowY: 4, shadowAlpha: 0.28 });
+  }
+  // Rosy paper-blush circles
+  ctx.fillStyle = "rgba(222, 118, 108, 0.36)";
+  ctx.beginPath(); ctx.ellipse(588, 532, 22, 13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(678, 532, 19, 12, 0, 0, Math.PI * 2); ctx.fill();
+  drawStorybookEye(606, 504, 17, 4.5);
+  drawStorybookEye(664, 504, 17, 4.5);
+  ctx.strokeStyle = "#2b2019"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(590, 474); ctx.quadraticCurveTo(604, 468, 618, 473); ctx.moveTo(648, 473); ctx.quadraticCurveTo(662, 468, 676, 474); ctx.stroke();
+  ctx.fillStyle = "#d9887d"; ctx.beginPath(); ctx.ellipse(638, 524, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  // Warm cheerful speaking smile
+  ctx.fillStyle = "#e38b7d"; ctx.strokeStyle = "#b85d52"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(636, 548, 15, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // --- CHARACTER B (RIGHT): 薛之谦 (2025 春晚红毛呢外套 + 白立领衬衫 + 细框眼镜 + 中分蓬松黑发) ---
+  drawPaperCutout(rectPts(1544, 608, 36, 304), P_KRAFT_DARK, { rough: 2, borderW: 4, borderColor: "#efe7d9", shadowBlur: 14 });
+  // Red collarless wool jacket cutout
+  drawPaperCutout([[1232, 616], [1344, 586], [1496, 612], [1528, 796], [1216, 796]], P_XUE_RED, { step: 16, rough: 2.8, borderW: 7, borderColor: "#faf6ee", shadowBlur: 22, shadowX: -8, shadowY: 12, shadowAlpha: 0.4 });
+  // Crisp white mandarin-collar shirt front cutout
+  drawPaperCutout([[1288, 586], [1352, 586], [1342, 760], [1280, 760]], P_WHITE_SHIRT, { rough: 1.8, borderW: 3, borderColor: "#ffffff", shadowBlur: 6, shadowY: 3 });
+  drawPaperCutout(rectPts(1292, 572, 56, 22), P_WHITE_SHIRT, { rough: 1.5, borderW: 3, borderColor: "#ffffff", shadowBlur: 6 });
+  // Jacket buttons
+  for (const by of [632, 680, 728]) {
+    ctx.fillStyle = "#8a221d"; ctx.beginPath(); ctx.arc(1360, by, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f28e80"; ctx.beginPath(); ctx.arc(1358, by - 2, 2, 0, Math.PI * 2); ctx.fill();
+  }
+  // Red sleeve & white shirt cuff & cute hand resting by cup
+  drawPaperCutout([[1376, 648], [1472, 664], [1344, 776], [1232, 768], [1240, 728], [1344, 712]], P_XUE_RED, { rough: 2.4, borderW: 6, borderColor: "#faf6ee", shadowBlur: 16, shadowX: -6, shadowY: 8 });
+  drawPaperCutout(rectPts(1228, 724, 16, 44), P_WHITE_SHIRT, { rough: 1.2, borderW: 2, borderColor: "#ffffff", shadowBlur: 4 });
+  drawPaperCutout(ellipsePts(1210, 748, 26, 20, 18), P_SKIN_PAPER, { rough: 2, borderW: 5, borderColor: "#faf6ee", shadowBlur: 10, shadowY: 6, edgeLine: "#c47a6c", edgeLineW: 2.5 });
+
+  // Round chibi face cutout for Xue Zhiqian
+  drawPaperCutout(ellipsePts(1254, 514, 18, 20, 14), P_SKIN_PAPER, { rough: 1.5, borderW: 3.5, borderColor: "#faf6ee", shadowBlur: 6, edgeLine: "#c47a6c", edgeLineW: 2.5 });
+  drawPaperCutout(ellipsePts(1436, 514, 22, 22, 16), P_SKIN_PAPER, { rough: 1.6, borderW: 4, borderColor: "#faf6ee", shadowBlur: 8, edgeLine: "#c47a6c", edgeLineW: 2.5 });
+  drawPaperCutout(ellipsePts(1344, 502, 92, 82, 28), P_SKIN_PAPER, { rough: 2.0, borderW: 6.5, borderColor: "#fbf8f0", shadowBlur: 18, shadowX: -6, shadowY: 10, edgeLine: "#c47a6c", edgeLineW: 3 });
+  ctx.fillStyle = "rgba(222, 118, 108, 0.38)";
+  ctx.beginPath(); ctx.ellipse(1288, 532, 22, 13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(1386, 532, 22, 13, 0, 0, Math.PI * 2); ctx.fill();
+  drawStorybookEye(1296, 504, 17, -4.5);
+  drawStorybookEye(1364, 504, 17, -4.5);
+  // Iconic delicate half-rim glasses (matching reference!)
+  ctx.strokeStyle = "#362520"; ctx.lineWidth = 4.2; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(1296, 508, 29, 0.12, Math.PI - 0.12); ctx.stroke();
+  ctx.beginPath(); ctx.arc(1364, 508, 29, 0.12, Math.PI - 0.12); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(1322, 504); ctx.lineTo(1338, 504); ctx.stroke();
+  ctx.fillStyle = "#d9887d"; ctx.beginPath(); ctx.ellipse(1330, 524, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#b85d52"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(1316, 548); ctx.quadraticCurveTo(1330, 558, 1344, 548); ctx.stroke();
+  // Fluffy layered middle-parted dark hair cutout (matching Xue's soft tousled reference silhouette!)
+  drawPaperCutout([
+    [1224, 508], [1208, 456], [1214, 412], [1196, 404], [1228, 378],
+    [1264, 336], [1328, 318], [1346, 298], [1362, 320], [1416, 334],
+    [1464, 376], [1488, 396], [1468, 420], [1478, 464], [1454, 512],
+    [1426, 474], [1406, 444], [1374, 456], [1342, 412], [1316, 456], [1274, 448], [1252, 478]
+  ], P_HAIR_XUE, { step: 14, rough: 2.6, borderW: 7, borderColor: "#faf6ee", shadowBlur: 18, shadowX: -5, shadowY: 10, shadowAlpha: 0.4 });
+
+  // =========================================================================
+  // LAYER 5: FOREGROUND WOODEN TABLE & TABLETOP PAPER-CRAFT PROPS
+  // =========================================================================
+  drawPaperCutout([[368, 760], [1648, 760], [1872, 1090], [168, 1090]], P_WOOD_TABLE, {
+    step: 26, rough: 3.0, borderW: 7, borderColor: "#f6efe2", shadowBlur: 28, shadowY: -10, shadowAlpha: 0.4,
+    overlay: (() => {
+      const g = ctx.createRadialGradient(1032, 860, 60, 1032, 870, 620);
+      g.addColorStop(0, "rgba(255, 224, 146, 0.44)"); g.addColorStop(0.55, "rgba(210, 145, 72, 0.14)"); g.addColorStop(1, "rgba(42, 24, 12, 0.42)");
+      return g;
+    })()
+  });
+  ctx.strokeStyle = "rgba(52, 32, 18, 0.34)"; ctx.lineWidth = 3;
+  for (const py of [856, 964]) { ctx.beginPath(); ctx.moveTo(280, py); ctx.lineTo(1740, py); ctx.stroke(); }
+
+  function drawCollageBowl(bx, by) {
+    drawPaperCutout(ellipsePts(bx, by + 16, 84, 48, 24), P_CREAM_CERAMIC, { rough: 2.2, borderW: 6, borderColor: "#fbf8f2", shadowBlur: 18, shadowX: 6, shadowY: 12, shadowAlpha: 0.36 });
+    ctx.strokeStyle = "#4d6e80"; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(bx, by + 18, 76, 20, 0, 0.15, Math.PI - 0.15); ctx.stroke();
+    drawPaperCutout(ellipsePts(bx, by - 4, 76, 24, 24), "#dfa758", { rough: 1.6, borderW: 2.5, borderColor: "#f9f4ea", shadowBlur: 4 });
+    ctx.strokeStyle = "#f7df9d"; ctx.lineWidth = 3.5;
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(bx - 42, by - 4 + i * 4); ctx.bezierCurveTo(bx - 12, by - 12 + i * 3, bx + 16, by + 6 + i * 2, bx + 44, by - 5 + i * 3); ctx.stroke(); }
+    ctx.fillStyle = "#3c6854";
+    for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.arc(bx + randRange(-38, 38), by + randRange(-12, 6), 4, 0, Math.PI * 2); ctx.fill(); }
+    drawPaperCutout([[bx - 78, by - 22], [bx + 98, by - 2], [bx + 98, by + 8], [bx - 78, by - 12]], P_KRAFT_DARK, { rough: 1.2, borderW: 2.5, borderColor: "#f7f2e8", shadowBlur: 8, shadowY: 5 });
+    drawPaperCutout([[bx - 70, by - 36], [bx + 100, by - 10], [bx + 100, by - 2], [bx - 70, by - 28]], "#7a4e30", { rough: 1.2, borderW: 2, borderColor: "#f7f2e8", shadowBlur: 6, shadowY: 4 });
+  }
+  drawCollageBowl(776, 832);
+  drawCollageBowl(1312, 844);
+
+  drawPaperCutout([[1024, 728], [1056, 728], [1054, 764], [1080, 796], [1074, 838], [1006, 838], [1000, 796], [1026, 764]], P_CLAY_POT, { rough: 2.2, borderW: 6, borderColor: "#faf5ec", shadowBlur: 18, shadowX: 6, shadowY: 12 });
+  for (const [cx, cy] of [[940, 816], [1140, 808]]) {
+    drawPaperCutout(rectPts(cx - 20, cy - 8, 40, 34), P_CREAM_CERAMIC, { rough: 1.5, borderW: 4, borderColor: "#fcf9f3", shadowBlur: 10, shadowY: 6 });
+    drawPaperCutout(ellipsePts(cx, cy - 8, 20, 8, 16), "#dfa452", { rough: 1, borderW: 0, shadowBlur: 0 });
+  }
+  drawPaperCutout(ellipsePts(1024, 912, 68, 24, 24), P_SNOW_PAPER, { rough: 2, borderW: 5, borderColor: "#fbf8f2", shadowBlur: 14, shadowY: 8 });
+  for (const [nx, ny] of [[1000, 908], [1018, 904], [1036, 912], [1012, 918], [1032, 904], [1048, 910]]) {
+    drawPaperCutout(ellipsePts(nx, ny, 10, 6, 10), "#c6894c", { rough: 1, borderW: 1.5, borderColor: "#f7efe0", shadowBlur: 3, shadowY: 2 });
+  }
+  drawPaperCutout([[532, 896], [626, 882], [642, 928], [548, 942]], P_CREAM_CERAMIC, { rough: 1.8, borderW: 4, borderColor: "#fcf9f2", shadowBlur: 12, shadowX: 4, shadowY: 7 });
+  ctx.strokeStyle = "#c93d34"; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(542, 912); ctx.lineTo(628, 899); ctx.stroke();
+  ctx.strokeStyle = "#4b6676"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(547, 924); ctx.lineTo(604, 915); ctx.stroke();
+  drawPaperCutout(rectPts(1168, 728, 40, 46), P_CREAM_CERAMIC, { rough: 1.6, borderW: 4, borderColor: "#faf5ec", shadowBlur: 10, shadowY: 6 });
+
+  // =========================================================================
+  // LAYER 6: VELLUM STEAM, LIGHT CONE & ENAMEL PENDANT LAMP
+  // =========================================================================
+  function drawPaperSteam(sx, sy, h) {
+    const pts = [];
+    for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push([sx + Math.sin(t * 5 + sx) * 14 - 8 * (1 - t * 0.4), sy - t * h]); }
+    for (let i = 10; i >= 0; i--) { const t = i / 10; pts.push([sx + Math.sin(t * 5 + sx) * 14 + 8 * (1 - t * 0.4), sy - t * h]); }
+    drawPaperCutout(pts, "rgba(250, 246, 236, 0.56)", { rough: 2.2, borderW: 2, borderColor: "rgba(255, 252, 245, 0.65)", shadowBlur: 8, shadowY: 4, shadowAlpha: 0.12 });
+  }
+  drawPaperSteam(754, 800, 114); drawPaperSteam(798, 792, 90);
+  drawPaperSteam(1292, 812, 108); drawPaperSteam(1338, 804, 84);
+  drawPaperSteam(1188, 718, 56);
+
+  // Soft ambient radial warm light glow (no hard trapezoid clipping edges!)
+  ctx.save(); ctx.globalCompositeOperation = "screen";
+  const coneGrad = ctx.createRadialGradient(1056, 220, 30, 1056, 460, 680);
+  coneGrad.addColorStop(0, "rgba(255, 226, 150, 0.42)");
+  coneGrad.addColorStop(0.45, "rgba(235, 180, 92, 0.16)");
+  coneGrad.addColorStop(1, "rgba(235, 180, 92, 0)");
+  ctx.fillStyle = coneGrad; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  ctx.strokeStyle = "#221813"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(1056, 0); ctx.lineTo(1056, 112); ctx.stroke();
+  drawPaperCutout(rectPts(1042, 98, 28, 22), "#9e6c45", { rough: 1.5, borderW: 3, borderColor: "#f5efe3", shadowBlur: 8 });
+  drawPaperCutout(ellipsePts(1056, 174, 34, 18, 18), P_TISSUE_WARM, { rough: 1.5, borderW: 4, borderColor: "#fff8e2", shadowBlur: 18, shadowY: 6, shadowAlpha: 0.25 });
+  drawPaperCutout([[952, 168], [1002, 118], [1110, 118], [1160, 168]], P_LAMP_GREEN, { rough: 2.2, borderW: 6, borderColor: "#f7f3ea", shadowBlur: 20, shadowX: 6, shadowY: 12, shadowAlpha: 0.4 });
+
+  const vig = ctx.createRadialGradient(W * 0.52, H * 0.48, W * 0.34, W * 0.5, H * 0.5, W * 0.68);
+  vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(28, 18, 10, 0.24)");
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>方的言 (Live) MV Render Worker & QC</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #1e1a18; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script src="character.js"></script>
+<script src="scenes_core.js"></script>
+<script src="scenes_stage.js"></script>
+<script src="shots.js"></script>
+<script src="mv_engine.js"></script>
+<script>
+(async function () {
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get("mode") || "qc";
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+
+  let srtText = "";
+  try {
+    const resp = await fetch("/lyrics.srt");
+    srtText = await resp.text();
+  } catch (e) {
+    console.error("Failed to fetch lyrics.srt", e);
+  }
+  const cues = MVEngine.parseSRT(srtText);
+
+  if (mode === "qc") {
+    const qcList = (params.get("shots") || "S02,S11,S13,S21,S25,S31").split(",");
+    const tl = MVEngine.getTimeline();
+    const cellW = 640, cellH = 360, pad = 16, hdrH = 74, lblH = 30;
+    const cols = 3, rows = qcList.length;
+    const totalW = pad * 2 + cols * cellW + (cols - 1) * pad;
+    const totalH = hdrH + pad + rows * (cellH + lblH + pad) + pad;
+
+    canvas.width = totalW;
+    canvas.height = totalH;
+    ctx.fillStyle = "#F4EFE4";
+    ctx.fillRect(0, 0, totalW, totalH);
+
+    ctx.fillStyle = "#2A2420";
+    ctx.font = 'bold 30px "Microsoft YaHei", sans-serif';
+    ctx.fillText("《方的言 (Live)》MV 局部多帧 QC 接触表（头 12% / 中 50% / 尾 88% 实机引擎直出）", pad, 46);
+
+    const off = document.createElement("canvas");
+    off.width = 1920; off.height = 1080;
+    const octx = off.getContext("2d");
+
+    const fracs = [0.12, 0.50, 0.88];
+    const fracNames = ["头帧 12%", "中帧 50%", "尾帧 88%"];
+
+    for (let r = 0; r < rows; r++) {
+      const sid = qcList[r].trim();
+      const item = tl.find(x => x.shot.id === sid);
+      if (!item) continue;
+      const y0 = hdrH + pad + r * (cellH + lblH + pad);
+      for (let c = 0; c < cols; c++) {
+        const x0 = pad + c * (cellW + pad);
+        const t = item.startSec + item.dur * fracs[c];
+        octx.clearRect(0, 0, 1920, 1080);
+        MVEngine.renderFrame(octx, t, cues);
+        ctx.drawImage(off, 0, 0, 1920, 1080, x0, y0, cellW, cellH);
+        ctx.strokeStyle = "#8C7662"; ctx.lineWidth = 2;
+        ctx.strokeRect(x0, y0, cellW, cellH);
+
+        ctx.fillStyle = "#2F2620";
+        ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
+        ctx.fillText(`${sid} · ${item.shot.shotType} · ${fracNames[c]} (t=${t.toFixed(2)}s)`, x0 + 6, y0 + cellH + 21);
+      }
+    }
+    document.title = "QC_DONE";
+    return;
+  }
+
+  if (mode === "worker") {
+    // 多进程流式管道模式：HTTP/1.1 Keep-Alive 复用单条连接，JPEG q=0.97 直推 FFmpeg image2pipe（体积缩减 40×，零 WinError 10055！）
+    const workerId = parseInt(params.get("w") || "0", 10);
+    const startFrame = parseInt(params.get("start") || "0", 10);
+    const endFrame = parseInt(params.get("end") || "10", 10);
+    const fps = parseFloat(params.get("fps") || "30");
+
+    const toJpegBlob = () => new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.97));
+
+    try {
+      for (let f = startFrame; f < endFrame; f++) {
+        const t = f / fps;
+        MVEngine.renderFrame(ctx, t, cues);
+        const blob = await toJpegBlob();
+        let ok = false;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          try {
+            const res = await fetch(`/frame?w=${workerId}&f=${f}`, {
+              method: "POST",
+              headers: { "Content-Type": "image/jpeg" },
+              body: blob
+            });
+            if (res.ok) { ok = true; break; }
+          } catch (err) {
+            await new Promise(r => setTimeout(r, 80 * (attempt + 1)));
+          }
+        }
+        if (!ok) throw new Error(`Frame POST failed at w=${workerId} f=${f}`);
+      }
+      await fetch(`/done?w=${workerId}`, { method: "POST" });
+      document.title = `WORKER_${workerId}_DONE`;
+    } catch (err) {
+      try {
+        await fetch(`/error?w=${workerId}&msg=${encodeURIComponent(String(err))}`, { method: "POST" });
+      } catch (_) {}
+    }
+  }
+})();
+</script>
+</body>
+</html>

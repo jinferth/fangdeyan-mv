@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>《方的言》角色设定图 — 卡③ 画角色</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 2400px; height: 1960px;
+    overflow: hidden; background: #f6f3eb;
+  }
+  canvas { display: block; width: 2400px; height: 1960px; }
+</style>
+</head>
+<body>
+<canvas id="sheet" width="2400" height="1960"></canvas>
+<script src="./character.js"></script>
+<script>
+(() => {
+  const W = 2400, H = 1960;
+  const canvas = document.getElementById("sheet");
+  const ctx = canvas.getContext("2d");
+  const M = window.MVCharacters;
+
+  const paperPat = M.createPaperPattern(ctx, 20250128);
+  ctx.fillStyle = paperPat;
+  ctx.fillRect(0, 0, W, H);
+
+  function drawBand(y, h, title, sub, tintRgba) {
+    ctx.save();
+    ctx.fillStyle = tintRgba;
+    ctx.beginPath();
+    ctx.roundRect(36, y, W - 72, h, 18);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(130, 108, 86, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#3c2e25";
+    ctx.font = "bold 24px 'Microsoft YaHei', sans-serif";
+    ctx.fillText(title, 62, y + 38);
+    if (sub) {
+      const tw = ctx.measureText(title).width;
+      ctx.fillStyle = "#7a6657";
+      ctx.font = "17px 'Microsoft YaHei', sans-serif";
+      ctx.fillText(sub, 62 + tw + 24, y + 37);
+    }
+    ctx.restore();
+  }
+
+  function label(txt, x, y, sub) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#3d2f26";
+    ctx.font = "bold 17px 'Microsoft YaHei', sans-serif";
+    ctx.fillText(txt, x, y);
+    if (sub) {
+      ctx.fillStyle = "#7a685b";
+      ctx.font = "14px 'Microsoft YaHei', sans-serif";
+      ctx.fillText(sub, x, y + 20);
+    }
+    ctx.restore();
+  }
+
+  // Main Header
+  ctx.fillStyle = "#2f231b";
+  ctx.font = "bold 36px 'Microsoft YaHei', sans-serif";
+  ctx.fillText("《方的言 (Live)》MV 角色设定图 v2 · 独立建模精修版（2.5-3 头身蜡笔水彩绘本）", 44, 54);
+  ctx.fillStyle = "#756051";
+  ctx.font = "19px 'Microsoft YaHei', sans-serif";
+  ctx.fillText("4 位角色完全独立骨骼比例/脸型/五官/侧颜/服装建模（拒绝套模版） · 电影级微表情（眼睑压合/卧蚕/泪光/唇形） · 38 种动作 · 3D 转身", 44, 86);
+
+  // =========================================================================
+  // ROW 1: 主角① 薛之谦 (xue) — 双造型三视图 + 3D转身序列 (y: 112..556)
+  // =========================================================================
+  drawBand(112, 444, "一、主角① 薛之谦 (xue) — 双造型三视图 & 电影级 3D 转身序列", "2025 春晚红毛呢短外套+白立领+细框眼镜（stage） / 过往日常白T（past）", "rgba(255, 244, 224, 0.42)");
+
+  const r1Y = 486, r1S = 1.44;
+  for (const item of [
+    { x: 165, outfit: "stage", facing: "front", expr: "calm",  label: "正面 (stage)", sub: "春晚红毛呢+眼镜" },
+    { x: 385, outfit: "stage", facing: "right", expr: "calm",  label: "侧面 (stage)", sub: "自然侧脸零穿模" },
+    { x: 605, outfit: "stage", facing: "back",  expr: "calm",  prop: "guitar_back", label: "背面 (stage)", sub: "背吉他矩阵绑定" },
+    { x: 845, outfit: "past",  facing: "front", expr: "happy", label: "日常服 (past)", sub: "回忆白T+深灰裤" },
+  ]) {
+    M.drawCharacter(ctx, { id: "xue", outfit: item.outfit, x: item.x, y: r1Y, scale: r1S, facing: item.facing, expression: item.expr, prop: item.prop || null, seed: item.x });
+    label(item.label, item.x, r1Y + 28, item.sub);
+  }
+
+  ctx.strokeStyle = "rgba(140, 115, 92, 0.35)"; ctx.setLineDash([6, 6]); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(985, 170); ctx.lineTo(985, 536); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = "#8a5a3a"; ctx.font = "bold 18px 'Microsoft YaHei', sans-serif";
+  ctx.fillText("电影级 3D 转身动画接口 (turnAngle: 0° 背影 → 90° 侧面 → 180° 正面)", 1020, 192);
+
+  const turnAngles = [0, 45, 90, 135, 180];
+  const turnLabels = ["0° 背影", "45° 侧背", "90° 正侧", "135° 3/4正面", "180° 正面"];
+  for (let i = 0; i < turnAngles.length; i++) {
+    const tx = 1125 + i * 270;
+    M.drawCharacter(ctx, { id: "xue", outfit: "stage", x: tx, y: r1Y, scale: r1S, turnAngle: turnAngles[i], expression: "calm", prop: "guitar_back", seed: 300 + i * 17 });
+    label(turnLabels[i], tx, r1Y + 28, `turnAngle = ${turnAngles[i]}°`);
+    if (i < turnAngles.length - 1) {
+      ctx.fillStyle = "#b08968"; ctx.font = "bold 28px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("→", tx + 135, r1Y - 108);
+      ctx.textAlign = "left";
+    }
+  }
+
+  // =========================================================================
+  // ROW 2: 主角② 赵英俊 (zhao) 三视图+双造型 & 核心 NPC 独立建档 (y: 576..1030)
+  // =========================================================================
+  drawBand(576, 454, "二、主角② 赵英俊 (zhao) 三视图 & 核心 NPC 群像建档", "爆炸头+暖棕衣+蓝色吉他（past/stage） | 小酒馆老板娘 (boss) · 异乡女旅人 (traveler)", "rgba(214, 236, 245, 0.36)");
+
+  const r2Y = 958, r2S = 1.40;
+  for (const it of [
+    { id: "zhao", outfit: "past",  facing: "front", expr: "happy", prop: null,          x: 165, label: "赵英俊 正面 (past)", sub: "云朵爆炸头+棕衣" },
+    { id: "zhao", outfit: "past",  facing: "right", expr: "happy", prop: "guitar_back", x: 395, label: "赵英俊 侧面",        sub: "背吉他贴合背部" },
+    { id: "zhao", outfit: "past",  facing: "back",  expr: "calm",  prop: "guitar_back", x: 625, label: "赵英俊 背面",        sub: "背面爆炸头+吉他" },
+    { id: "zhao", outfit: "stage", facing: "front", expr: "calm",  prop: null,          x: 855, label: "赵英俊 舞台服 (stage)", sub: "音乐人立领夹克" },
+  ]) {
+    M.drawCharacter(ctx, { id: it.id, outfit: it.outfit, x: it.x, y: r2Y, scale: r2S, facing: it.facing, expression: it.expr, prop: it.prop, seed: it.x + 11 });
+    label(it.label, it.x, r2Y + 28, it.sub);
+  }
+
+  ctx.strokeStyle = "rgba(100, 128, 145, 0.35)"; ctx.setLineDash([6, 6]); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(995, 634); ctx.lineTo(995, 1006); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = "#3f6275"; ctx.font = "bold 18px 'Microsoft YaHei', sans-serif";
+  ctx.fillText("核心 NPC 独立建档（侧面长发/盘发向脑后自然垂落，绝不撞脸穿模）", 1028, 654);
+
+  for (const it of [
+    { id: "boss",     facing: "front", expr: "happy", prop: "noodle_bowl", x: 1140, label: "小酒馆老板娘 正面", sub: "丸子发簪+青靛罩衫围裙" },
+    { id: "boss",     facing: "left",  expr: "happy", prop: null,          x: 1385, label: "小酒馆老板娘 侧面", sub: "盘发发髻自然位于脑后" },
+    { id: "traveler", facing: "front", expr: "calm",  prop: "ticket",      x: 1680, label: "异乡女旅人 正面",   sub: "贝雷帽+齐肩卷发+格纹围巾" },
+    { id: "traveler", facing: "right", expr: "calm",  prop: "backpack",    x: 1945, label: "异乡女旅人 侧面",   sub: "长发严格垂落脑后·零穿模" },
+    { id: "traveler", facing: "back",  expr: "calm",  prop: "backpack",    x: 2205, label: "异乡女旅人 背面",   sub: "背行囊绑定躯干矩阵" },
+  ]) {
+    M.drawCharacter(ctx, { id: it.id, outfit: "past", x: it.x, y: r2Y, scale: r2S, facing: it.facing, expression: it.expr, prop: it.prop, seed: it.x + 29 });
+    label(it.label, it.x, r2Y + 28, it.sub);
+  }
+
+  // =========================================================================
+  // ROW 3: 表情表 — 8 种核心表情特写展示 (y: 1050..1390)
+  // =========================================================================
+  drawBand(1050, 340, "三、核心表情表 (Expression Sheet · 8 种生动表情)", "覆盖 开心 / 害羞 / 难过 / 深情演唱 / 平静 / 坚定 / 惊讶 / 含泪微笑，全角色通用", "rgba(252, 238, 224, 0.44)");
+
+  const exprList = [
+    { e: "happy",       cn: "开心 (happy)",          id: "xue",  out: "stage" },
+    { e: "shy",         cn: "害羞 (shy)",            id: "xue",  out: "past"  },
+    { e: "sad",         cn: "难过 (sad)",            id: "xue",  out: "stage" },
+    { e: "singing",     cn: "深情演唱 (singing)",     id: "xue",  out: "stage" },
+    { e: "calm",        cn: "平静 (calm)",           id: "zhao", out: "past"  },
+    { e: "determined",  cn: "坚定 (determined)",     id: "zhao", out: "stage" },
+    { e: "surprised",   cn: "惊讶 (surprised)",      id: "zhao", out: "past"  },
+    { e: "teary_smile", cn: "含泪微笑 (teary_smile)", id: "xue",  out: "stage" },
+  ];
+  for (let i = 0; i < exprList.length; i++) {
+    const cx = 190 + i * 288;
+    const cy = 1262;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy - 35, 102, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,253,248,0.92)"; ctx.fill();
+    ctx.strokeStyle = "rgba(186, 150, 120, 0.48)"; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.clip();
+    M.drawCharacter(ctx, {
+      id: exprList[i].id, outfit: exprList[i].out,
+      x: cx, y: cy + 206, scale: 1.82,
+      facing: "front", expression: exprList[i].e, action: "idle", seed: 700 + i * 31
+    });
+    ctx.restore();
+    label(exprList[i].cn, cx, cy + 94);
+  }
+
+  // =========================================================================
+  // ROW 4: 乐器 / 演唱 / 书桌写字 / 侧面走路 4 帧 / 双人击掌预览 (y: 1410..1924)
+  // =========================================================================
+  drawBand(1410, 514, "四、关键动作与道具绑定预览 (38 种动作库精选：乐器 / 演唱 / 书桌写字 / 自然走路 / 击掌)", "严检：正面弹吉他琴箱左·琴颈右上 / 侧面琴颈朝面朝斜上 / 走路支撑脚踩实·摆动腿屈膝·双臂曲肘对摆", "rgba(232, 240, 232, 0.42)");
+
+  const r4Y = 1848, r4S = 1.40;
+
+  // 1. 正面弹吉他
+  M.drawCharacter(ctx, { id: "xue", outfit: "stage", x: 175, y: r4Y, scale: r4S, facing: "front", expression: "singing", action: "guitar_strum", prop: "guitar_play", phase: 0.15, lighting: "stage_spotlight", seed: 901 });
+  label("正面弹吉他", 175, r4Y + 26, "琴箱在左 · 琴颈右上");
+
+  // 2. 侧面弹吉他
+  M.drawCharacter(ctx, { id: "zhao", outfit: "past", x: 405, y: r4Y, scale: r4S, facing: "right", expression: "happy", action: "guitar_strum", prop: "guitar_play", phase: 0.35, lighting: "warm_tavern", seed: 902 });
+  label("侧面弹吉他", 405, r4Y + 26, "琴颈朝面朝斜上伸出");
+
+  // 3. 扶立麦深情演唱
+  M.drawCharacter(ctx, { id: "xue", outfit: "stage", x: 625, y: r4Y, scale: r4S, facing: "front", expression: "singing", action: "mic_sing_stand", prop: "mic_stand", lighting: "stage_spotlight", seed: 903 });
+  label("立麦深情演唱", 625, r4Y + 26, "立麦位于下巴不遮眼");
+
+  // 4. 手持麦高潮挥手
+  M.drawCharacter(ctx, { id: "xue", outfit: "stage", x: 855, y: r4Y, scale: r4S, facing: "front", expression: "teary_smile", action: "mic_raise_hand", prop: "mic_hand", lighting: "stage_spotlight", seed: 904 });
+  label("举麦挥手致意", 855, r4Y + 26, "手麦绑定 · 不遮面部");
+
+  // 5. 书桌写字谱曲（书桌先绘制在后层/下半身，让执笔手清晰呈现在稿纸上方！）
+  const dx = 1090;
+  ctx.save();
+  // 书桌后腿与桌板（位于桌面 y = r4Y - 82）
+  ctx.fillStyle = "#b07c4c"; ctx.strokeStyle = "#4d301c"; ctx.lineWidth = 3;
+  ctx.fillRect(dx + 12, r4Y - 78, 11, 78); ctx.strokeRect(dx + 12, r4Y - 78, 11, 78);
+  ctx.fillRect(dx + 110, r4Y - 78, 11, 78); ctx.strokeRect(dx + 110, r4Y - 78, 11, 78);
+  ctx.beginPath(); ctx.roundRect(dx + 2, r4Y - 92, 130, 15, 4); ctx.fill(); ctx.stroke();
+  // 桌上白色乐谱稿纸（位于执笔手正下方）
+  ctx.fillStyle = "#fcfaf3"; ctx.strokeStyle = "#7a6655"; ctx.lineWidth = 2;
+  ctx.fillRect(dx + 32, r4Y - 101, 68, 10); ctx.strokeRect(dx + 32, r4Y - 101, 68, 10);
+  ctx.restore();
+  M.drawCharacter(ctx, { id: "zhao", outfit: "past", x: dx, y: r4Y - 4, scale: r4S, facing: "right", expression: "calm", action: "desk_write", prop: "pen_notebook", phase: 0.25, seed: 905 });
+  label("书桌写字谱曲", dx + 45, r4Y + 26, "desk_write · 执笔绑定");
+
+  // 6. 侧面自然走路 4 帧分解（支撑脚踩实 + 摆动腿屈膝 + 双臂曲肘对摆）
+  const walkPhases = [0.00, 0.25, 0.50, 0.75];
+  ctx.strokeStyle = "rgba(110, 95, 80, 0.35)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(1295, r4Y + 2); ctx.lineTo(1955, r4Y + 2); ctx.stroke();
+  for (let i = 0; i < walkPhases.length; i++) {
+    const wx = 1375 + i * 168;
+    M.drawCharacter(ctx, { id: "xue", outfit: "stage", x: wx, y: r4Y, scale: 1.32, facing: "right", expression: "calm", action: "walk", phase: walkPhases[i], prop: "guitar_back", seed: 910 + i });
+    label(`走路 #${i + 1}`, wx, r4Y + 26, `phase=${walkPhases[i].toFixed(2)}`);
+  }
+
+  // 7. 双人击掌互动名场面（赵英俊 × 薛之谦，掌心相触+暖金星光！）
+  M.drawCharacter(ctx, { id: "zhao", outfit: "stage", x: 2098, y: r4Y, scale: r4S, facing: "right", expression: "happy", action: "high_five", seed: 920 });
+  M.drawCharacter(ctx, { id: "xue",  outfit: "stage", x: 2232, y: r4Y, scale: r4S, facing: "left",  expression: "happy", action: "high_five", prop: "guitar_back", seed: 921 });
+  // 击掌瞬间暖金小星芒
+  ctx.save();
+  ctx.strokeStyle = "#e6a84c"; ctx.lineWidth = 3.2; ctx.lineCap = "round";
+  const sx = 2165, sy = r4Y - 126;
+  for (const [a0, r0, r1] of [[-1.9, 10, 22], [-1.57, 12, 26], [-1.24, 10, 22]]) {
+    ctx.beginPath(); ctx.moveTo(sx + Math.cos(a0) * r0, sy + Math.sin(a0) * r0); ctx.lineTo(sx + Math.cos(a0) * r1, sy + Math.sin(a0) * r1); ctx.stroke();
+  }
+  ctx.restore();
+  label("双人击掌互动 (high_five)", 2165, r4Y + 26, "赵英俊 × 薛之谦 · 掌心相击");
+
+  // Global cold-press watercolor paper tooth multiply pass
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  ctx.globalAlpha = 0.42;
+  ctx.fillStyle = paperPat;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+})();
+</script>
+</body>
+</html>

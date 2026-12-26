@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>《方的言 (Live)》MV 76 镜关键帧草图总览 (v3 电影精修版)</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #EFE9DC; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="board"></canvas>
+<script src="character.js"></script>
+<script src="scenes_core.js"></script>
+<script src="scenes_stage.js"></script>
+<script src="shots.js"></script>
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const mode = params.get("mode") || "all";
+
+  const off = document.createElement("canvas");
+  off.width = 1920; off.height = 1080;
+  const octx = off.getContext("2d");
+
+  const board = document.getElementById("board");
+  const ctx = board.getContext("2d");
+
+  function drawCard(idx, x, y, thumbW, thumbH, metaH) {
+    const s = MVShots.SHOTS[idx];
+    ctx.save();
+    ctx.fillStyle = "rgba(62, 46, 34, 0.11)";
+    ctx.beginPath(); ctx.roundRect(x + 3, y + 4, thumbW, thumbH + metaH, 8); ctx.fill();
+    ctx.fillStyle = "#FAF6ED";
+    ctx.beginPath(); ctx.roundRect(x, y, thumbW, thumbH + metaH, 8); ctx.fill();
+    ctx.strokeStyle = "#CBBBA3"; ctx.lineWidth = 1.6; ctx.stroke();
+
+    octx.clearRect(0, 0, 1920, 1080);
+    MVShots.renderShot(octx, idx, { showSubtitleSafe: true, paperAlpha: 0.36, t: 0.5 });
+
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(x, y, thumbW, thumbH, [8, 8, 0, 0]); ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(off, 0, 0, 1920, 1080, x, y, thumbW, thumbH);
+    ctx.restore();
+
+    const pad = Math.round(thumbW * 0.025);
+    const fs1 = Math.max(12, Math.round(thumbW * 0.036));
+    const fs2 = Math.max(11, Math.round(thumbW * 0.032));
+    ctx.fillStyle = s.lyric ? "#B93B31" : "#5A7485";
+    ctx.beginPath(); ctx.roundRect(x + pad, y + thumbH + 6, Math.round(fs1 * 2.55), fs1 + 6, 4); ctx.fill();
+    ctx.fillStyle = "#FFFDF8";
+    ctx.font = `bold ${fs1}px "Microsoft YaHei", sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(s.id, x + pad + Math.round(fs1 * 1.28), y + thumbH + 6 + (fs1 + 6) / 2);
+
+    ctx.fillStyle = "#3E2F25";
+    ctx.font = `bold ${fs2}px "Microsoft YaHei", sans-serif`;
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    const headTxt = `${s.start}–${s.end} · ${s.shotType} · ${s.singer}`;
+    ctx.fillText(headTxt, x + pad + Math.round(fs1 * 2.85), y + thumbH + 6 + (fs1 + 6) / 2, thumbW - pad * 2 - fs1 * 2.9);
+
+    ctx.fillStyle = "#6B5749";
+    ctx.font = `${fs2}px "Microsoft YaHei", sans-serif`;
+    const subTxt = (s.lyric ? `「${s.lyric}」` : "（纯器乐/静默）") + ` → ${s.trans}`;
+    ctx.fillText(subTxt, x + pad, y + thumbH + metaH - Math.round(fs2 * 0.72), thumbW - pad * 2);
+    ctx.restore();
+  }
+
+  if (mode === "audit") {
+    // 专属 12 个重点批判与高光镜头 1:1 超高清核检拼图 (3列×4行，单格 800×450！)
+    // S02(1), S11(10), S12(11), S21(20), S23(22), S25(24), S31(30), S35(34), S41(40), S45(44), S62(61), S64(63)
+    const auditIndices = [1, 10, 11, 20, 22, 24, 30, 34, 40, 44, 61, 63];
+    const cols = 3, rows = 4;
+    const thumbW = 800, thumbH = 450, metaH = 74, gapX = 28, gapY = 24, padX = 42, topH = 112;
+    board.width = padX * 2 + cols * thumbW + (cols - 1) * gapX; // 2540
+    board.height = topH + rows * (thumbH + metaH) + (rows - 1) * gapY + 42; // 2322
+
+    ctx.fillStyle = "#F4EFE4";
+    ctx.fillRect(0, 0, board.width, board.height);
+    ctx.fillStyle = "#2C221B";
+    ctx.font = 'bold 38px "Microsoft YaHei", sans-serif';
+    ctx.fillText("《方的言 (Live)》MV v3 电影级重构 · 12 个重点批判与高光镜头 1:1 超清验收拼图", padX, 54);
+    ctx.fillStyle = "#6B5647";
+    ctx.font = '21px "Microsoft YaHei", sans-serif';
+    ctx.fillText("逐项复检：S02贴合琴盒 · S11/S12侧面手势与朝向 · S21/S45/S64多装束零穿模群像 · S23异乡出租屋 · S31高大绿皮车门比例 · S35天台 · S41小洞 · S62跨时空击掌", padX, 90);
+
+    auditIndices.forEach((shotIdx, k) => {
+      const c = k % cols, r = Math.floor(k / cols);
+      drawCard(shotIdx, padX + c * (thumbW + gapX), topH + r * (thumbH + metaH + gapY), thumbW, thumbH, metaH);
+    });
+  } else {
+    // 完整 76 镜总览图 storyboard.png（8 列 × 10 行，3264 × 2956 超清！）
+    const cols = 8, rows = 10;
+    const thumbW = 384, thumbH = 216, metaH = 48, gapX = 16, gapY = 16, padX = 40, topH = 128;
+    board.width = padX * 2 + cols * thumbW + (cols - 1) * gapX;
+    board.height = topH + rows * (thumbH + metaH) + (rows - 1) * gapY + 44;
+
+    ctx.fillStyle = "#F4EFE4";
+    ctx.fillRect(0, 0, board.width, board.height);
+
+    ctx.fillStyle = "#2C221B";
+    ctx.font = 'bold 42px "Microsoft YaHei", sans-serif';
+    ctx.fillText("《方的言 (Live)》— 薛之谦 · MV 全片 76 镜关键帧草图总览 (v3 电影级精修版)", padX, 58);
+    ctx.fillStyle = "#6B5647";
+    ctx.font = '22px "Microsoft YaHei", sans-serif';
+    ctx.fillText("③ 蜡笔水彩电影级绘本 | character.js v3 (56 精细动作 · 侧面零穿模) | 30 独立烟火场景 | 28 前后呼应情感彩蛋 | 红虚线：120px 字幕安全区实测", padX, 100);
+
+    for (let i = 0; i < MVShots.SHOTS.length; i++) {
+      const c = i % cols, r = Math.floor(i / cols);
+      drawCard(i, padX + c * (thumbW + gapX), topH + r * (thumbH + metaH + gapY), thumbW, thumbH, metaH);
+    }
+
+    const px = padX + 4 * (thumbW + gapX);
+    const py = topH + 9 * (thumbH + metaH + gapY);
+    const pw = 4 * thumbW + 3 * gapX;
+    const ph = thumbH + metaH;
+
+    ctx.fillStyle = "#FAF6ED";
+    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 10); ctx.fill();
+    ctx.strokeStyle = "#CBBBA3"; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.fillStyle = "#3A2B21";
+    ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
+    ctx.fillText("全片 76 镜色彩情绪脚本 (Color Script · 56 动作 × 30 独立场景 × 28 彩蛋闭环)", px + 26, py + 40);
+
+    const barX = px + 26, barY = py + 58, barW = pw - 52, barH = 54;
+    const sw = barW / MVShots.SHOTS.length;
+    for (let i = 0; i < MVShots.SHOTS.length; i++) {
+      ctx.fillStyle = MVShots.SHOTS[i].mood || "#C8A882";
+      ctx.fillRect(barX + i * sw, barY, sw + 0.8, barH);
+    }
+    ctx.strokeStyle = "#5E493B"; ctx.lineWidth = 1.6;
+    ctx.strokeRect(barX, barY, barW, barH);
+
+    const notes = [
+      "• character.js v3 (56 动作)：彻底重修侧面双向运动学（S11 扶眼镜、S12 倾听、S24/S26 吃面、S28 斟酒、S31/S32 挥手、S45 看票、S60 拭泪零反向），加圆润肩盖、微拇指与耳返细节。",
+      "• 物理比例与零穿模：S02 定制贴合暖棕琴盒严丝合缝包裹钴蓝吉他；S31 绿皮车厢高度达人物 2.6×、暖灯门框净高 485px；S21/S44/S45/S64 启用 6 装束水彩路人零撞脸零穿模。",
+      "• 30 独立场景 × 28 情感彩蛋：含「方山站→远方」、6月21日老挂历、食单、小红花贴纸、十三亿分贝磁带、20:25 电子钟、出租屋热面、除夕老彩电与饺子、跨时空击掌、空吉他架。",
+      "• 底部 120px 安全区：全片 76 镜实测红虚线下方字幕区（y=960..1080），严保不遮挡人脸、微表情、手部互动与核心信物。"
+    ];
+    ctx.fillStyle = "#4D3B2F";
+    ctx.font = '17.5px "Microsoft YaHei", sans-serif';
+    notes.forEach((line, idx) => {
+      ctx.fillText(line, px + 26, py + 144 + idx * 29);
+    });
+  }
+
+  window.__STORYBOARD_READY__ = true;
+})();
+</script>
+</body>
+</html>

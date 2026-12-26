@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>方的言 - 样图① 像素游戏风 (480x270 ×4 = 1920x1080)</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 1920px; height: 1080px;
+    overflow: hidden; background: #1c1613;
+  }
+  canvas {
+    display: block; width: 1920px; height: 1080px;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+</style>
+</head>
+<body>
+<canvas id="screen" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const LW = 480, LH = 270; // 480x270 × 4 = 1920x1080 exact integer scaling
+  const SCALE = 4;
+
+  // Strictly curated 30-color nostalgic storybook pixel palette (<= 32 colors, zero neon, zero purple)
+  // Tailored to Zhao Yingjun (afro + brown jacket + cobalt guitar) & Xue Zhiqian (red jacket + white shirt + glasses)
+  const PAL = [
+    /* 0  */ [0x1c, 0x16, 0x13], // Deep espresso ink / outline / dark hair
+    /* 1  */ [0x2e, 0x24, 0x1e], // Dark walnut wood / hair mid-dark
+    /* 2  */ [0x45, 0x33, 0x27], // Warm dark wood / hair mottled highlight / brown jacket shadow
+    /* 3  */ [0x61, 0x42, 0x2d], // Medium walnut / Zhao brown jacket mid
+    /* 4  */ [0x82, 0x59, 0x3b], // Lit wood / Zhao brown jacket highlight
+    /* 5  */ [0xa3, 0x71, 0x48], // Warm ochre wood / backpack
+    /* 6  */ [0xc7, 0x8d, 0x52], // Honey amber wood / golden table mid
+    /* 7  */ [0xe3, 0xae, 0x62], // Warm tungsten gold
+    /* 8  */ [0xf4, 0xcf, 0x84], // Warm lamp glow
+    /* 9  */ [0xfc, 0xe9, 0xbc], // Lamp core / cream highlight
+    /* 10 */ [0xf8, 0xf4, 0xe8], // Warm ivory / Xue white shirt / catchlight
+
+    // Cool reality: Misty winter twilight station (muted slate-blue & pale ice-blue)
+    /* 11 */ [0x24, 0x35, 0x40], // Deep dusk slate / canopy iron
+    /* 12 */ [0x36, 0x4e, 0x5c], // Upper dusk sky / distant buildings
+    /* 13 */ [0x4f, 0x6d, 0x7d], // Mid twilight slate blue
+    /* 14 */ [0x72, 0x94, 0xa4], // Misty cerulean sky
+    /* 15 */ [0x9c, 0xb8, 0xc2], // Pale sky frost mist / cool rim
+    /* 16 */ [0xc6, 0xd4, 0xd8], // Bright winter horizon / snow
+    /* 17 */ [0xdb, 0xcb, 0xb4], // Faint warm dusty ochre dusk haze
+
+    // Classic green-skin train & enamel pendant lamp
+    /* 18 */ [0x23, 0x3e, 0x37], // Deep pine green
+    /* 19 */ [0x37, 0x5c, 0x51], // Classic green-skin train mid
+    /* 20 */ [0x5a, 0x7e, 0x6f], // Enamel lamp highlight / scallions
+
+    // Xue Zhiqian 2025 Spring Festival crimson-red wool jacket & rosy blush
+    /* 21 */ [0x8c, 0x29, 0x24], // Deep crimson jacket shadow
+    /* 22 */ [0xc4, 0x3c, 0x33], // Iconic warm crimson-red jacket mid
+    /* 23 */ [0xde, 0x5b, 0x4b], // Warm lit red jacket highlight
+    /* 24 */ [0xd9, 0x8d, 0x80], // Rosy coral cheek blush & soft skin outline
+
+    // Skin tones & eye hazel gold
+    /* 25 */ [0xc9, 0x94, 0x78], // Skin shadow
+    /* 26 */ [0xe8, 0xbb, 0x9e], // Skin mid
+    /* 27 */ [0xf7, 0xd9, 0xc2], // Skin warm lit
+
+    // Vintage Cobalt-Blue Gibson Guitar tribute (muted, non-neon)
+    /* 28 */ [0x34, 0x5b, 0x8a], // Cobalt guitar body shadow/mid
+    /* 29 */ [0x58, 0x84, 0xb5], // Cobalt guitar body lit
+  ];
+
+  const BAYER4 = [
+    [ 0,  8,  2, 10],
+    [12,  4, 14,  6],
+    [ 3, 11,  1,  9],
+    [15,  7, 13,  5]
+  ];
+  const buf = new Uint8Array(LW * LH);
+  const bayer = (x, y) => (BAYER4[y & 3][x & 3] + 0.5) / 16.0;
+
+  let seed = 20250128;
+  function rand() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+
+  function setPx(x, y, c) {
+    x |= 0; y |= 0;
+    if (x < 0 || x >= LW || y < 0 || y >= LH) return;
+    buf[y * LW + x] = c;
+  }
+  function getPx(x, y) {
+    x |= 0; y |= 0;
+    if (x < 0 || x >= LW || y < 0 || y >= LH) return 0;
+    return buf[y * LW + x];
+  }
+  function ditherPx(x, y, c1, c2, t) {
+    x |= 0; y |= 0;
+    if (x < 0 || x >= LW || y < 0 || y >= LH) return;
+    buf[y * LW + x] = (t > bayer(x, y)) ? c2 : c1;
+  }
+  function fillRect(x, y, w, h, c) {
+    const x0 = Math.max(0, x | 0), y0 = Math.max(0, y | 0);
+    const x1 = Math.min(LW, (x + w) | 0), y1 = Math.min(LH, (y + h) | 0);
+    for (let py = y0; py < y1; py++) {
+      const row = py * LW;
+      for (let px = x0; px < x1; px++) buf[row + px] = c;
+    }
+  }
+  function drawLine(x0, y0, x1, y1, c, thickness = 1) {
+    x0 |= 0; y0 |= 0; x1 |= 0; y1 |= 0;
+    let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    const r = Math.floor(thickness / 2);
+    while (true) {
+      if (thickness <= 1) setPx(x0, y0, c);
+      else fillRect(x0 - r, y0 - r, thickness, thickness, c);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  function fillEllipse(cx, cy, rx, ry, c, ditherC = null, ditherFn = null) {
+    const x0 = Math.max(0, Math.floor(cx - rx)), x1 = Math.min(LW - 1, Math.ceil(cx + rx));
+    const y0 = Math.max(0, Math.floor(cy - ry)), y1 = Math.min(LH - 1, Math.ceil(cy + ry));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const nx = (x - cx) / rx, ny = (y - cy) / ry;
+        if (nx * nx + ny * ny <= 1.0) {
+          if (ditherC !== null && ditherFn) ditherPx(x, y, c, ditherC, ditherFn(x, y, nx, ny));
+          else setPx(x, y, c);
+        }
+      }
+    }
+  }
+  function strokeEllipse(cx, cy, rx, ry, c) {
+    const steps = Math.max(24, Math.ceil((rx + ry) * 6));
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      setPx(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), c);
+    }
+  }
+  function fillPoly(pts, colorFn) {
+    let minY = LH, maxY = 0;
+    for (const [, y] of pts) { if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    minY = Math.max(0, Math.floor(minY));
+    maxY = Math.min(LH - 1, Math.ceil(maxY));
+    const n = pts.length;
+    for (let y = minY; y <= maxY; y++) {
+      const xs = [];
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const [x1, y1] = pts[i], [x2, y2] = pts[j];
+        if ((y1 <= y && y2 > y) || (y2 <= y && y1 > y)) {
+          xs.push(x1 + ((y - y1) * (x2 - x1)) / (y2 - y1));
+        }
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k < xs.length - 1; k += 2) {
+        const xa = Math.max(0, Math.ceil(xs[k]));
+        const xb = Math.min(LW - 1, Math.floor(xs[k + 1]));
+        for (let x = xa; x <= xb; x++) {
+          const c = typeof colorFn === "function" ? colorFn(x, y, xa, xb) : colorFn;
+          if (c !== null && c !== undefined) setPx(x, y, c);
+        }
+      }
+    }
+  }
+  function strokePoly(pts, c, closed = true) {
+    for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      drawLine(a[0], a[1], b[0], b[1], c);
+    }
+  }
+
+  const LAMP_X = 264, LAMP_Y = 42;
+  function lampStrength(x, y) {
+    const dx = x - LAMP_X, dy = y - LAMP_Y;
+    if (dy < -8) return 0;
+    const dist = Math.sqrt(dx * dx * 0.65 + dy * dy);
+    const coneHalf = 28 + Math.max(0, dy) * 0.98;
+    const cone = Math.max(0, 1 - Math.max(0, Math.abs(dx) - coneHalf * 0.35) / (coneHalf * 0.78));
+    const fall = Math.max(0, 1 - dist / 225);
+    return cone * fall;
+  }
+
+  // =========================================================================
+  // LAYER 1: COOL WINTER TWILIGHT STATION OUTSIDE WINDOW (x: 18..274, y: 14..188)
+  // =========================================================================
+  const WX0 = 18, WY0 = 14, WX1 = 274, WY1 = 188;
+  const skyStops = [
+    { y: 14, c: 12 }, { y: 48, c: 13 }, { y: 84, c: 14 },
+    { y: 108, c: 15 }, { y: 126, c: 17 }, { y: 138, c: 16 },
+  ];
+  for (let y = WY0; y <= WY1; y++) {
+    let seg = skyStops.length - 2;
+    for (let i = 0; i < skyStops.length - 1; i++) {
+      if (y <= skyStops[i + 1].y) { seg = i; break; }
+    }
+    const s0 = skyStops[seg], s1 = skyStops[seg + 1];
+    const t = Math.max(0, Math.min(1, (y - s0.y) / Math.max(1, s1.y - s0.y)));
+    for (let x = WX0; x <= WX1; x++) ditherPx(x, y, s0.c, s1.c, t);
+  }
+
+  // Wispy dithered dusk clouds
+  function drawCloud(cx, cy, w, h, c1, c2) {
+    for (const [ox, oy, rx, ry] of [[-0.35, 0.1, 0.38, 0.75], [0, -0.15, 0.45, 0.9], [0.35, 0.15, 0.36, 0.7]]) {
+      fillEllipse(cx + ox * w, cy + oy * h, rx * w, ry * h, c1, c2, (x, y, nx, ny) => Math.max(0, (1 - Math.hypot(nx, ny)) * 0.85 - ny * 0.3));
+    }
+  }
+  drawCloud(74, 58, 36, 6, 13, 15);
+  drawCloud(216, 46, 44, 6, 13, 14);
+  drawCloud(146, 94, 52, 5, 15, 17);
+
+  // Distant winter town silhouettes + water tower
+  const bldgs = [
+    [18, 108, 22, 30], [38, 114, 18, 24], [54, 102, 16, 36], [70, 118, 26, 20],
+    [96, 110, 20, 28], [114, 116, 28, 22], [144, 105, 18, 33], [160, 113, 24, 25],
+    [186, 107, 22, 31], [208, 115, 32, 23], [240, 104, 26, 34], [262, 112, 14, 26],
+  ];
+  for (const [bx, by, bw, bh] of bldgs) {
+    fillRect(bx, by, bw, bh, 12);
+    fillRect(bx, by, bw, 1, 15);
+    for (let wy = by + 4; wy < by + bh - 6; wy += 5) {
+      for (let wx = bx + 3; wx < bx + bw - 3; wx += 5) {
+        if (rand() < 0.18) setPx(wx, wy, rand() < 0.5 ? 7 : 8);
+      }
+    }
+  }
+  fillRect(75, 92, 12, 10, 11);
+  fillPoly([[73, 92], [81, 86], [89, 92]], 11);
+  drawLine(77, 102, 75, 118, 11); drawLine(85, 102, 87, 118, 11); drawLine(81, 102, 81, 118, 11);
+
+  for (const px of [42, 134, 224]) {
+    fillRect(px, 68, 2, 66, 11);
+    fillRect(px - 5, 73, 12, 1, 11);
+    fillRect(px - 4, 78, 10, 1, 11);
+  }
+  for (let w = 0; w < 2; w++) {
+    const wy = 73 + w * 5;
+    for (let x = WX0; x <= WX1; x++) {
+      let sag = x < 42 ? Math.sin(((x - 18) / 24) * Math.PI) * 2.5
+              : x < 134 ? Math.sin(((x - 42) / 92) * Math.PI) * 6
+              : x < 224 ? Math.sin(((x - 134) / 90) * Math.PI) * 6
+              : Math.sin(((x - 224) / 50) * Math.PI) * 3.5;
+      setPx(x, Math.round(wy + sag), 12);
+    }
+  }
+
+  // Green-skin train (绿皮火车)
+  fillRect(18, 121, 256, 5, 11); fillRect(18, 120, 256, 2, 15);
+  fillRect(18, 126, 256, 22, 18); fillRect(18, 127, 256, 10, 19);
+  fillRect(18, 138, 256, 2, 17); fillRect(18, 140, 256, 8, 18);
+  fillRect(18, 148, 256, 5, 0);
+  for (const gx of [96, 196]) { fillRect(gx, 121, 4, 32, 0); fillRect(gx + 1, 123, 2, 26, 11); }
+  const trainWindows = [26, 40, 54, 68, 82, 106, 120, 134, 148, 162, 176, 206, 220, 234, 248, 262];
+  for (const wx of trainWindows) {
+    fillRect(wx, 129, 9, 8, 11); fillRect(wx + 1, 130, 7, 6, 7);
+    fillRect(wx + 2, 130, 5, 3, 8); fillRect(wx + 1, 133, 7, 1, 6);
+    if (rand() < 0.45) { fillRect(wx + 3, 133, 3, 3, 2); setPx(wx + 4, 132, 2); }
+  }
+
+  // Snowy platform & warm reflections
+  for (let y = 151; y <= 188; y++) {
+    const t = (y - 151) / 37;
+    for (let x = WX0; x <= WX1; x++) ditherPx(x, y, 15, 13, t * 0.85);
+  }
+  fillRect(WX0, 154, WX1 - WX0, 2, 17);
+  for (const wx of trainWindows) {
+    for (let y = 155; y <= 167; y++) {
+      const fade = 1 - (y - 155) / 13;
+      for (let x = wx; x < wx + 9; x++) if (fade * 0.45 > bayer(x, y)) setPx(x, y, 17);
+    }
+  }
+
+  // Station canopy & hanging platform lamp (x=84)
+  fillPoly([[18, 26], [198, 42], [198, 49], [18, 36]], (x, y) => (y < 36 + (x - 18) * 0.08 ? 11 : 12));
+  drawLine(18, 26, 198, 42, 16, 2);
+  fillRect(54, 38, 4, 138, 11); fillRect(55, 38, 1, 138, 13);
+  drawLine(58, 55, 74, 40, 11, 2); drawLine(54, 55, 38, 37, 11, 2);
+  drawLine(84, 41, 84, 52, 11);
+  fillPoly([[78, 52], [90, 52], [87, 49], [81, 49]], 11);
+  fillRect(82, 53, 4, 2, 9);
+  for (let y = 44; y <= 88; y++) {
+    for (let x = 58; x <= 112; x++) {
+      const dist = Math.hypot(x - 84, (y - 54) * 0.9);
+      if (dist < 26 && (1 - dist / 26) * 0.52 > bayer(x, y)) setPx(x, y, dist < 9 ? 9 : 17);
+    }
+  }
+  for (let i = 0; i < 66; i++) {
+    const sx = WX0 + 2 + Math.floor(rand() * (WX1 - WX0 - 4));
+    const sy = WY0 + 2 + Math.floor(rand() * (WY1 - WY0 - 10));
+    setPx(sx, sy, rand() < 0.6 ? 16 : 10);
+  }
+  for (let y = WY0; y <= WY1; y++) {
+    for (let x = WX0; x <= WX1; x++) {
+      const corner = Math.max(0, 1 - (Math.min(x - WX0, WX1 - x) + Math.min(y - WY0, WY1 - y)) / 26);
+      if (corner * 0.58 > bayer(x, y) && rand() < 0.85) setPx(x, y, 16);
+    }
+  }
+
+  // =========================================================================
+  // LAYER 2: WARM WOODEN TAVERN INTERIOR, WINDOW FRAME & SHELVES
+  // =========================================================================
+  function paintWarmWall(x0, y0, x1, y1) {
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const ls = lampStrength(x, y);
+        if (x % 26 === 0) { setPx(x, y, ls > 0.35 ? 2 : 1); continue; }
+        if (ls > 0.68) ditherPx(x, y, 5, 6, (ls - 0.68) / 0.32);
+        else if (ls > 0.38) ditherPx(x, y, 4, 5, (ls - 0.38) / 0.30);
+        else if (ls > 0.16) ditherPx(x, y, 3, 4, (ls - 0.16) / 0.22);
+        else ditherPx(x, y, 2, 3, ls / 0.16);
+      }
+    }
+  }
+  paintWarmWall(0, 0, WX0 - 1, LH - 1);
+  paintWarmWall(0, 0, LW - 1, WY0 - 1);
+  paintWarmWall(WX1 + 1, 0, LW - 1, LH - 1);
+  paintWarmWall(0, WY1 + 1, LW - 1, LH - 1);
+
+  fillRect(0, WY1 + 2, LW, 4, 1); fillRect(0, WY1 + 3, LW, 2, 3); fillRect(250, WY1 + 3, 145, 1, 5);
+
+  fillRect(WX0 - 5, WY0 - 5, WX1 - WX0 + 10, 6, 2);
+  fillRect(WX0 - 5, WY1 - 1, WX1 - WX0 + 10, 7, 2);
+  fillRect(WX0 - 4, WY1, WX1 - WX0 + 8, 2, 4);
+  fillRect(WX0 - 5, WY0 - 5, 6, WY1 - WY0 + 10, 2);
+  fillRect(WX1 - 1, WY0 - 5, 7, WY1 - WY0 + 10, 2);
+  fillRect(WX1 - 1, WY0, 2, WY1 - WY0, 5);
+  for (const mx of [104, 190]) { fillRect(mx - 2, WY0, 4, WY1 - WY0, 2); fillRect(mx + 1, WY0, 1, WY1 - WY0, 4); }
+  fillRect(WX0, 98, WX1 - WX0, 4, 2); fillRect(WX0, 98, WX1 - WX0, 1, 4);
+
+  // Back-right Tavern Shelves
+  fillRect(344, 86, 122, 4, 1); fillRect(344, 86, 122, 2, 4);
+  const bottles = [
+    { x: 356, w: 9, h: 24, c: 18, hi: 20 }, { x: 368, w: 8, h: 19, c: 21, hi: 22 },
+    { x: 380, w: 11, h: 21, c: 5, hi: 7 },  { x: 396, w: 7, h: 23, c: 18, hi: 20 },
+    { x: 414, w: 12, h: 16, c: 22, hi: 8 }, { x: 432, w: 8, h: 22, c: 3, hi: 6 },
+    { x: 444, w: 9, h: 18, c: 19, hi: 20 },
+  ];
+  for (const b of bottles) {
+    fillRect(b.x, 86 - b.h, b.w, b.h, b.c);
+    fillRect(b.x + Math.floor(b.w / 2) - 1, 86 - b.h - 5, 3, 5, b.c);
+    fillRect(b.x + 1, 86 - b.h + 2, 2, b.h - 4, b.hi);
+    fillRect(b.x + 1, 86 - Math.floor(b.h * 0.55), b.w - 2, 4, 9);
+  }
+  fillRect(362, 132, 104, 4, 1); fillRect(362, 132, 104, 2, 4);
+  for (let i = 0; i < 3; i++) { fillRect(372 + i * 11, 124, 8, 8, 9); fillRect(374 + i * 11, 126, 4, 5, 8); }
+  fillRect(416, 103, 34, 27, 2); fillRect(419, 106, 28, 21, 17);
+  fillPoly([[419, 127], [428, 116], [436, 123], [443, 114], [447, 127]], 13);
+
+  // =========================================================================
+  // LAYER 3: BACKPACK (行囊) & COBALT GIBSON GUITAR (赵英俊蓝色电吉他)
+  // =========================================================================
+  fillPoly([[46, 184], [54, 174], [84, 174], [92, 188], [90, 232], [46, 232]], (x) => (x > 74 ? 6 : (x > 58 ? 5 : 4)));
+  strokePoly([[46, 184], [54, 174], [84, 174], [92, 188], [90, 232], [46, 232]], 1);
+  fillPoly([[50, 178], [86, 178], [84, 198], [52, 198]], 4);
+  fillRect(58, 180, 4, 34, 2); fillRect(76, 180, 4, 34, 2);
+  fillRect(58, 196, 4, 3, 8); fillRect(76, 196, 4, 3, 8);
+
+  // Cobalt-blue electric guitar leaning on far left
+  drawLine(24, 124, 44, 192, 3, 5);
+  drawLine(25, 124, 45, 192, 5, 2);
+  fillPoly([[17, 112], [27, 110], [29, 126], [21, 128]], 1);
+  for (let p = 0; p < 3; p++) { setPx(17 + p, 114 + p * 4, 9); setPx(28 + p, 113 + p * 4, 9); }
+  fillEllipse(49, 208, 16, 18, 28, 29, (x, y, nx, ny) => (nx > 0.1 && ny < 0.2) ? 0.85 : 0.15);
+  fillEllipse(54, 232, 22, 20, 28, 29, (x, y, nx, ny) => (nx > 0.15 && ny < 0.1) ? 0.9 : 0.15);
+  fillPoly([[52, 202], [65, 212], [62, 226], [52, 222]], 10);
+  fillRect(46, 215, 12, 4, 16); fillRect(48, 226, 13, 4, 16); fillRect(50, 236, 12, 3, 15);
+  drawLine(24, 126, 55, 236, 16, 1);
+
+  // =========================================================================
+  // LAYER 4: REFERENCE CHARACTERS IN CHARMING CHIBI-STORYBOOK PIXEL PROPORTIONS!
+  // Left: 赵英俊 (标志性蓬松爆炸头 + 深棕外套)  |  Right: 薛之谦 (中分蓬松黑发 + 细框眼镜 + 春晚红外套白立领)
+  // =========================================================================
+
+  // --- LEFT CHARACTER: 赵英俊 (潇洒哥) — Big fluffy curly afro + warm brown jacket ---
+  // Wooden bench back
+  fillRect(96, 162, 8, 60, 2); fillRect(98, 164, 2, 56, 4);
+
+  // Warm dark-brown jacket torso (reference brown coat)
+  fillPoly([
+    [122, 150], [156, 146], [176, 154], [182, 198], [116, 198], [114, 168]
+  ], (x, y, xa) => {
+    if (x - xa <= 2) return 15; // crisp 2px cool window rim light
+    if (x > 162) return 4;
+    if (x > 138) return 3;
+    return 2;
+  });
+  strokePoly([[122, 150], [156, 146], [176, 154], [182, 198], [116, 198], [114, 168]], 0);
+  // Warm gesturing sleeve & cute chibi hand reaching across table
+  fillPoly([[152, 162], [174, 158], [202, 174], [198, 185], [158, 179]], (x, y) => y < 170 ? 4 : 3);
+  strokePoly([[152, 162], [174, 158], [202, 174], [198, 185], [158, 179]], 0);
+  fillEllipse(205, 177, 7, 5, 26, 27, (x, y, nx, ny) => ny < 0 ? 0.85 : 0.2);
+  strokeEllipse(205, 177, 7, 5, 24);
+
+  // Iconic HUGE FLUFFY CURLY AFRO (赵英俊标志性爆炸头 — layered pixel curl clusters!)
+  const afroPuffs = [
+    [126, 118, 18, 16], [122, 98, 20, 18], [134, 80, 22, 18], [156, 75, 22, 18],
+    [175, 86, 19, 17], [179, 106, 16, 16], [148, 96, 26, 22], [135, 112, 18, 16]
+  ];
+  // Outer dark outline pass
+  for (const [ax, ay, rx, ry] of afroPuffs) fillEllipse(ax, ay, rx + 1, ry + 1, 0);
+  // Rich mottled ink-wash curly hair clusters (0, 1, 2)
+  for (const [ax, ay, rx, ry] of afroPuffs) {
+    fillEllipse(ax, ay, rx, ry, 0, 1, (x, y, nx, ny) => {
+      const m = Math.sin(x * 0.45) * Math.cos(y * 0.45);
+      return m > 0.1 ? 0.85 : 0.2;
+    });
+  }
+  // Curly texture highlights & subtle cool rim on far-left afro contour
+  for (const [hx, hy, r] of [[134, 82, 6], [156, 78, 7], [170, 90, 5], [128, 102, 5], [145, 92, 6]]) {
+    fillEllipse(hx, hy, r, r - 1, 1, 2, (x, y, nx, ny) => (ny < 0) ? 0.75 : 0.25);
+  }
+  // Cool window rim specks on far-left curl edge
+  for (const [rx, ry] of [[104, 96], [105, 92], [107, 88], [112, 82], [116, 77], [105, 102], [108, 108]]) {
+    setPx(rx, ry, 14); setPx(rx + 1, ry, 13);
+  }
+
+  // Cute round chibi face for Zhao Yingjun (warm peach skin, coral outline, starry amber eyes, rosy cheeks!)
+  fillEllipse(156, 126, 22, 20, 26, 27, (x, y, nx) => nx > 0.05 ? 0.85 : 0.25);
+  strokeEllipse(156, 126, 22, 20, 24);
+  // Ears
+  fillEllipse(134, 129, 5, 5, 26, 25, () => 0.4); strokeEllipse(134, 129, 5, 5, 24);
+  // Curly bangs overlapping top of forehead
+  for (const [bx, by, br] of [[142, 109, 7], [153, 106, 8], [165, 108, 7], [174, 113, 6]]) {
+    fillEllipse(bx, by, br, br - 1, 0, 1, () => 0.35);
+  }
+  // Rosy coral cheeks
+  fillEllipse(147, 133, 5, 3, 24);
+  fillEllipse(169, 133, 4, 3, 24);
+  // Big warm sparkling storybook eyes (looking warmly RIGHT toward Xue Zhiqian!)
+  for (const ex of [152, 166]) {
+    fillEllipse(ex, 126, 4, 4, 1);      // dark lash rim
+    fillEllipse(ex + 1, 126, 3, 3, 4);  // warm hazel iris gazing right
+    fillEllipse(ex + 1, 127, 2, 2, 7);  // amber gold lower glow
+    setPx(ex, 124, 10);                 // bright catchlight!
+    setPx(ex + 2, 125, 9);              // secondary sparkle
+  }
+  // Expressive warm eyebrows & cheerful talking smile
+  drawLine(148, 118, 155, 117, 1, 1);
+  drawLine(162, 117, 169, 118, 1, 1);
+  setPx(160, 131, 24); // cute little nose dot
+  fillEllipse(159, 137, 4, 2, 23, 24, () => 0.5); // warm open talking smile!
+
+  // --- RIGHT CHARACTER: 薛之谦 (2025 春晚造型) — Fluffy middle-parted dark hair + thin glasses + RED jacket & WHITE stand collar! ---
+  // Chair back on right
+  fillRect(386, 152, 9, 74, 1); fillRect(387, 154, 2, 70, 3);
+
+  // Iconic 2025 Spring Festival CRIMSON-RED collarless wool jacket + crisp WHITE shirt inside!
+  fillPoly([
+    [308, 154], [336, 146], [374, 152], [382, 198], [304, 198]
+  ], (x, y) => {
+    if (x < 326) return 23; // warm lamp highlight on front red wool
+    if (x < 358) return 22; // iconic crimson red
+    return 21;              // deep crimson shadow
+  });
+  strokePoly([[308, 154], [336, 146], [374, 152], [382, 198], [304, 198]], 21);
+  // Crisp white mandarin-collar shirt front & collar peeking cleanly at center-left
+  fillPoly([[322, 146], [338, 146], [335, 188], [320, 188]], 10);
+  fillRect(323, 143, 14, 5, 10); // stand collar
+  drawLine(328, 148, 327, 186, 16, 1); // subtle shirt placket
+  // Jacket front buttons
+  for (const by of [158, 170, 182]) { setPx(339, by, 21); setPx(340, by, 23); }
+  // Dark guitar strap diagonally hinted or sleeve resting forward toward warm cup
+  fillPoly([[344, 162], [368, 166], [336, 194], [308, 192], [310, 182], [336, 178]], (x, y) => y < 176 ? 23 : 22);
+  strokePoly([[344, 162], [368, 166], [336, 194], [308, 192], [310, 182], [336, 178]], 21);
+  // White cuff peeking out!
+  drawLine(311, 182, 309, 192, 10, 2);
+  // Cute warm hand resting by cup
+  fillEllipse(303, 187, 6, 5, 26, 27, (x, y, nx) => nx < 0.2 ? 0.85 : 0.2);
+  strokeEllipse(303, 187, 6, 5, 24);
+
+  // Cute chibi head for Xue Zhiqian (middle-parted fluffy hair + thin glasses + warm smile)
+  fillEllipse(336, 126, 22, 20, 26, 27, (x, y, nx) => nx < -0.05 ? 0.85 : 0.25);
+  strokeEllipse(336, 126, 22, 20, 24);
+  // Ears
+  fillEllipse(358, 129, 5, 5, 26, 25, () => 0.35); strokeEllipse(358, 129, 5, 5, 24);
+  fillEllipse(314, 129, 4, 4, 27, 26, () => 0.5); strokeEllipse(314, 129, 4, 4, 24);
+  // Rosy cheeks
+  fillEllipse(322, 133, 5, 3, 24);
+  fillEllipse(346, 133, 5, 3, 24);
+  // Big warm starry eyes (gazing warmly LEFT toward Zhao Yingjun!)
+  for (const ex of [324, 340]) {
+    fillEllipse(ex, 126, 4, 4, 1);
+    fillEllipse(ex - 1, 126, 3, 3, 4);
+    fillEllipse(ex - 1, 127, 2, 2, 7);
+    setPx(ex - 2, 124, 10);
+    setPx(ex, 125, 9);
+  }
+  // Iconic delicate half-rim glasses (matching reference!)
+  for (const gx of [324, 340]) {
+    for (let a = 0.15; a <= Math.PI - 0.15; a += 0.12) {
+      setPx(Math.round(gx + Math.cos(a) * 7), Math.round(127 + Math.sin(a) * 6), 1);
+    }
+  }
+  drawLine(330, 126, 334, 126, 1); // nose bridge
+  setPx(332, 131, 24);             // cute nose dot
+  drawLine(329, 137, 334, 137, 24); setPx(328, 136, 24); setPx(335, 136, 24); // gentle listening smile!
+  // Warm eyebrows
+  drawLine(321, 118, 327, 119, 1); drawLine(337, 119, 343, 118, 1);
+
+  // Fluffy middle-parted dark tousled hair (薛之谦标志性中分蓬松黑发 + 柔和刘海层次)
+  fillPoly([
+    [306, 126], [303, 108], [310, 91], [326, 81], [347, 81], [364, 91],
+    [371, 109], [366, 126], [358, 120], [354, 112], [344, 114], [335, 102],
+    [325, 114], [316, 112], [311, 121]
+  ], (x, y, xa) => {
+    if (x - xa <= 2 && y < 104) return 4; // warm golden overhead lamp rim
+    const m = Math.sin(x * 0.28 + Math.cos(y * 0.22) * 2.0);
+    if (m > 0.62) return 2;
+    return m > -0.15 ? 1 : 0;
+  });
+  strokePoly([[306, 126], [303, 108], [310, 91], [326, 81], [347, 81], [364, 91], [371, 109], [366, 126]], 0, false);
+  // Soft fluffy hair tufts
+  fillPoly([[336, 81], [340, 75], [342, 81]], 0);
+  fillPoly([[305, 104], [299, 107], [306, 110]], 0);
+  fillPoly([[368, 104], [374, 106], [368, 111]], 0);
+
+  // =========================================================================
+  // LAYER 5: WARM WOODEN TABLE & TABLETOP PROPS
+  // =========================================================================
+  fillPoly([[92, 190], [412, 190], [468, 270], [42, 270]], (x, y) => {
+    if (y === 214 || y === 242) return 1;
+    const dx = (x - 258) / 148, dy = (y - 218) / 62;
+    const glow = Math.max(0, 1 - Math.hypot(dx, dy));
+    if (glow > 0.72) return (glow > 0.86) ? 7 : 6;
+    if (glow > 0.44) return (glow - 0.44) / 0.28 > bayer(x, y) ? 6 : 5;
+    if (glow > 0.18) return (glow - 0.18) / 0.26 > bayer(x, y) ? 5 : 4;
+    return ((x * 7 + y * 31) % 37 === 0) ? 2 : 3;
+  });
+  drawLine(92, 190, 412, 190, 6, 2);
+  drawLine(92, 190, 42, 270, 2, 2);
+  drawLine(412, 190, 468, 270, 1, 2);
+
+  function drawNoodleBowl(bx, by) {
+    fillEllipse(bx, by + 13, 21, 5, 2, 3, () => 0.3);
+    fillEllipse(bx, by + 4, 21, 12, 9, 10, (x, y, nx, ny) => ny < 0 ? 0.8 : 0.2);
+    fillEllipse(bx, by + 7, 17, 9, 16, 9, (x, y, nx) => nx < 0.1 ? 0.6 : 0.1);
+    fillRect(bx - 12, by + 11, 24, 3, 15);
+    for (let x = bx - 19; x <= bx + 19; x++) {
+      const ny = Math.sqrt(Math.max(0, 1 - Math.pow((x - bx) / 20, 2))) * 4;
+      setPx(x, Math.round(by + 3 + ny), 13);
+    }
+    fillEllipse(bx, by - 1, 19, 6, 7, 6, (x, y) => (x + y) % 2 === 0 ? 0.7 : 0.2);
+    drawLine(bx - 11, by - 1, bx + 9, by + 1, 9);
+    drawLine(bx - 8, by + 1, bx + 12, by - 2, 8);
+    setPx(bx - 4, by - 2, 19); setPx(bx + 5, by, 19); setPx(bx + 1, by - 1, 20);
+    drawLine(bx - 18, by - 5, bx + 24, by + 1, 2, 2);
+    drawLine(bx - 16, by - 8, bx + 24, by - 1, 4, 1);
+  }
+  drawNoodleBowl(194, 208);
+  drawNoodleBowl(328, 212);
+
+  // Stoneware wine pot & cups
+  fillEllipse(260, 209, 12, 4, 2);
+  fillEllipse(260, 200, 10, 11, 21, 22, (x, y, nx, ny) => nx < 0.25 && ny < 0.2 ? 0.85 : 0.15);
+  fillRect(256, 184, 8, 9, 22); fillRect(255, 182, 10, 3, 6);
+  setPx(257, 195, 9); setPx(257, 196, 9);
+  for (const [cx, cy] of [[235, 204], [285, 202]]) {
+    fillEllipse(cx, cy + 6, 6, 2, 2);
+    fillRect(cx - 5, cy - 2, 10, 8, 9); fillRect(cx - 5, cy + 3, 10, 3, 8);
+    fillEllipse(cx, cy - 2, 5, 2, 7); setPx(cx - 3, cy, 10);
+  }
+
+  // Plate of peanuts & paper train ticket
+  fillEllipse(256, 231, 17, 6, 2);
+  fillEllipse(256, 228, 16, 6, 16, 10, (x, y, nx, ny) => ny < 0 ? 0.8 : 0.2);
+  for (const [nx, ny] of [[250, 227], [255, 226], [260, 228], [253, 229], [258, 226], [263, 227]]) {
+    fillRect(nx, ny, 3, 2, 6); setPx(nx, ny, 8);
+  }
+  fillPoly([[134, 224], [156, 221], [160, 231], [138, 234]], 10);
+  drawLine(136, 227, 157, 224, 22, 2);
+  drawLine(137, 230, 150, 228, 13, 1);
+
+  // Warm ceramic mug near Xue Zhiqian's hand
+  fillRect(292, 183, 10, 11, 10); fillRect(293, 184, 4, 9, 9); fillEllipse(297, 183, 5, 2, 7);
+
+  // =========================================================================
+  // LAYER 6: STEAM, PENDANT LAMP & GOLDEN LIGHT CONE
+  // =========================================================================
+  function drawSteam(sx, sy, h) {
+    for (let i = 0; i < h; i++) {
+      const py = sy - i;
+      const px = Math.round(sx + Math.sin(i * 0.22 + sx) * 3.2);
+      const alpha = (1 - i / h) * 0.72;
+      for (let ox = -2; ox <= 2; ox++) {
+        if (alpha * (1 - Math.abs(ox) / 3) > bayer(px + ox, py)) setPx(px + ox, py, i < h * 0.5 ? 10 : 9);
+      }
+    }
+  }
+  drawSteam(189, 200, 26); drawSteam(199, 198, 20);
+  drawSteam(323, 204, 24); drawSteam(334, 202, 18);
+  drawSteam(297, 180, 14);
+
+  // Overhead enamel pendant lamp
+  drawLine(LAMP_X, 0, LAMP_X, 26, 0, 2);
+  fillRect(LAMP_X - 3, 24, 6, 5, 5);
+  for (let y = 40; y <= 62; y++) {
+    for (let x = LAMP_X - 24; x <= LAMP_X + 24; x++) {
+      const d = Math.hypot((x - LAMP_X) / 23, (y - 44) / 17);
+      if (d < 1.0 && (1 - d) * 0.72 > bayer(x, y)) setPx(x, y, d < 0.36 ? 10 : (d < 0.68 ? 9 : 8));
+    }
+  }
+  fillPoly([[LAMP_X - 26, 42], [LAMP_X - 14, 30], [LAMP_X + 14, 30], [LAMP_X + 26, 42]], (x, y) => y > 39 ? 9 : (x < LAMP_X - 4 ? 20 : 18));
+  strokePoly([[LAMP_X - 26, 42], [LAMP_X - 14, 30], [LAMP_X + 14, 30], [LAMP_X + 26, 42]], 0);
+  fillEllipse(LAMP_X, 43, 8, 3, 10, 9, (x, y, nx) => Math.abs(nx));
+
+  for (let i = 0; i < 24; i++) {
+    const mx = 185 + Math.floor(rand() * 160), my = 54 + Math.floor(rand() * 118);
+    if (lampStrength(mx, my) > 0.48) setPx(mx, my, 9);
+  }
+
+  // Exact integer 4x blit (imageSmoothingEnabled = false, zero Mixels)
+  const off = document.createElement("canvas");
+  off.width = LW; off.height = LH;
+  const octx = off.getContext("2d");
+  const imgData = octx.createImageData(LW, LH);
+  const data = imgData.data;
+  for (let i = 0; i < LW * LH; i++) {
+    const rgb = PAL[buf[i]];
+    const o = i * 4;
+    data[o] = rgb[0]; data[o + 1] = rgb[1]; data[o + 2] = rgb[2]; data[o + 3] = 255;
+  }
+  octx.putImageData(imgData, 0, 0);
+
+  const screen = document.getElementById("screen");
+  const ctx = screen.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, LW * SCALE, LH * SCALE);
+})();
+</script>
+</body>
+</html>
